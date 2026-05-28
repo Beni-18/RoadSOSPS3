@@ -1,0 +1,23 @@
+{
+  "version": "1.0-placeholder",
+  "note": "Install TensorFlow and run train.py for real model",
+  "input_shape": [
+    1,
+    200,
+    7
+  ],
+  "output_shape": [
+    1,
+    3
+  ],
+  "output_classes": [
+    "noise",
+    "probable",
+    "critical"
+  ],
+  "thresholds": {
+    "critical": 0.85,
+    "probable": 0.6,
+    "possible": 0.35
+  }
+}

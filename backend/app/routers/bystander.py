@@ -1,0 +1,204 @@
+"""Bystander portal backend — no auth required."""
+import structlog
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from pydantic import BaseModel, field_validator
+from typing import Optional
+
+from app.database import get_db
+from app.models import Vehicle, User, MedicalProfile, EmergencyContact, Incident, IncidentEvent
+from app.security import create_bystander_token, decode_token, generate_incident_id
+from app.services.dispatch import DispatchService, EMERGENCY_NUMBERS
+from app.services.locator import ServicesLocator
+from app.utils.country_config import detect_country, get_emergency_numbers
+from app.dependencies import get_redis
+from app.config import settings
+import redis.asyncio as aioredis
+
+log = structlog.get_logger()
+router = APIRouter()
+
+
+class BystanderLocation(BaseModel):
+    lat: float
+    lng: float
+
+    @field_validator("lat")
+    @classmethod
+    def validate_lat(cls, v: float) -> float:
+        if not -90 <= v <= 90:
+            raise ValueError("lat must be between -90 and 90")
+        return v
+
+    @field_validator("lng")
+    @classmethod
+    def validate_lng(cls, v: float) -> float:
+        if not -180 <= v <= 180:
+            raise ValueError("lng must be between -180 and 180")
+        return v
+
+
+class BystanderSOSRequest(BaseModel):
+    # Accept both field names for PWA/mobile compatibility
+    bystander_sos_token: Optional[str] = None
+    token: Optional[str] = None  # PWA sends this field
+    bystander_location: Optional[BystanderLocation] = None
+    location: Optional[BystanderLocation] = None  # PWA sends this field
+    description: Optional[str] = None
+
+    def get_token(self) -> Optional[str]:
+        return self.bystander_sos_token or self.token
+
+    def get_location(self) -> Optional[BystanderLocation]:
+        return self.bystander_location or self.location
+
+
+@router.get("/{qr_code}")
+async def get_victim_info(qr_code: str, db: AsyncSession = Depends(get_db)):
+    """
+    Public endpoint — no auth.
+    Returns non-sensitive medical info for emergency responders.
+    """
+    # Validate QR code format to prevent enumeration attacks
+    if not qr_code.startswith("QR-") or len(qr_code) > 20:
+        raise HTTPException(404, "QR code not found or expired")
+
+    # Find vehicle by QR code
+    result = await db.execute(
+        select(Vehicle).where(Vehicle.qr_code == qr_code)
+    )
+    vehicle = result.scalar_one_or_none()
+    if not vehicle:
+        raise HTTPException(404, "QR code not found or expired")
+
+    # Get user
+    user_result = await db.execute(select(User).where(User.id == vehicle.user_id, User.is_active == True))
+    user = user_result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(404, "User not found")
+
+    # Get medical profile
+    medical_result = await db.execute(
+        select(MedicalProfile).where(MedicalProfile.user_id == user.id)
+    )
+    medical = medical_result.scalar_one_or_none()
+
+    # Get emergency contacts (masked)
+    contacts_result = await db.execute(
+        select(EmergencyContact).where(EmergencyContact.user_id == user.id)
+    )
+    contacts = contacts_result.scalars().all()
+
+    # Mask phone numbers for privacy
+    from app.utils.geo import mask_phone
+
+    # Generate 15-min bystander token
+    bystander_token = create_bystander_token(qr_code)
+
+    return {
+        "victim_name": user.name.split()[0] if user.name else "Unknown",  # First name only
+        "blood_group": medical.blood_group if medical else None,
+        "critical_allergies": (medical.allergies[:3] if medical and medical.allergies else []),
+        "conditions": (medical.conditions[:3] if medical and medical.conditions else []),
+        "medications": (medical.medications[:2] if medical and medical.medications else []),
+        "emergency_contacts": [
+            {"name": c.name, "phone_masked": mask_phone(c.phone)}
+            for c in contacts[:2]
+        ],
+        # FIX: Use EMERGENCY_NUMBERS dict directly since detect_country needs lat/lng we don't have here
+        "emergency_numbers": EMERGENCY_NUMBERS.get("IN", EMERGENCY_NUMBERS["IN"]),
+        "vehicle_type": vehicle.type,
+        "first_aid_guide": "/first-aid",
+        "bystander_sos_token": bystander_token,
+    }
+
+
+
+@router.post("/{qr_code}/sos")
+async def bystander_trigger_sos(
+    qr_code: str,
+    body: BystanderSOSRequest,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),
+):
+    """Bystander triggers SOS — validates token, creates incident, dispatches."""
+    # Validate bystander token (accept both field names)
+    token = body.get_token()
+    if not token:
+        raise HTTPException(400, "bystander_sos_token is required")
+
+    payload = decode_token(token)
+    if not payload or payload.get("type") != "bystander" or payload.get("sub") != qr_code:
+        raise HTTPException(401, "Invalid or expired bystander token")
+
+    # Find vehicle → user
+    result = await db.execute(select(Vehicle).where(Vehicle.qr_code == qr_code))
+    vehicle = result.scalar_one_or_none()
+    if not vehicle:
+        raise HTTPException(404, "QR code not found")
+
+    user_result = await db.execute(select(User).where(User.id == vehicle.user_id))
+    user = user_result.scalar_one_or_none()
+
+    # Get contacts + medical
+    contacts_result = await db.execute(
+        select(EmergencyContact).where(EmergencyContact.user_id == vehicle.user_id)
+    )
+    contacts = contacts_result.scalars().all()
+
+    medical_result = await db.execute(
+        select(MedicalProfile).where(MedicalProfile.user_id == vehicle.user_id)
+    )
+    medical = medical_result.scalar_one_or_none()
+
+    # FIX: Use validated location or None (not 0,0 which is Gulf of Guinea)
+    loc = body.get_location()
+    lat = loc.lat if loc else None
+    lng = loc.lng if loc else None
+
+    # Detect country for correct emergency numbers
+    country_emergency = EMERGENCY_NUMBERS.get("IN")
+    if lat is not None and lng is not None:
+        from app.utils.country_config import detect_country, get_emergency_numbers
+        country = detect_country(lat, lng)
+        country_emergency = get_emergency_numbers(country)
+    ambulance_number = (country_emergency or {}).get("ambulance", "108")
+
+    # Create incident
+    incident_id = generate_incident_id()
+    incident = Incident(
+        id=incident_id,
+        user_id=vehicle.user_id,
+        device_id=f"bystander-{qr_code}",
+        triggered_by="bystander",
+        severity_score=0.90,
+        severity_tier="critical",
+        lat=lat,
+        lng=lng,
+        status="active",
+    )
+    db.add(incident)
+    await db.flush()
+
+    # Dispatch
+    dispatch_svc = DispatchService(db, redis)
+    await dispatch_svc.dispatch(
+        incident=incident,
+        user=user,
+        contacts=contacts,
+        medical=medical,
+        nearby_services=[],
+    )
+
+    await db.commit()
+
+    log.info("Bystander SOS triggered", incident_id=incident_id, qr_code=qr_code)
+
+    return {
+        "incident_id": incident_id,
+        "dispatched": True,
+        "message": "Emergency services have been alerted. Help is on the way.",
+        "emergency_number": ambulance_number,
+    }
+
