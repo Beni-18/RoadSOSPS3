@@ -1,0 +1,46 @@
+{
+  "nav": {
+    "dashboard": "டாஷ்போர்டு",
+    "incidents": "சம்பவங்கள்",
+    "profile": "சுயவிவரம்",
+    "contacts": "அவசர தொடர்புகள்",
+    "vehicles": "வாகனங்கள்",
+    "reports": "அறிக்கைகள்",
+    "analytics": "பகுப்பாய்வு",
+    "settings": "அமைப்புகள்",
+    "fleet": "வாகனத்திரட்டு",
+    "logout": "வெளியேறு"
+  },
+  "common": {
+    "loading": "ஏற்றுகிறது...",
+    "error": "ஏதோ தவறு நடந்தது",
+    "retry": "மீண்டும் முயற்சிக்கவும்",
+    "save": "சேமி",
+    "cancel": "ரத்துசெய்",
+    "delete": "நீக்கு",
+    "search": "தேடு...",
+    "all": "அனைத்தும்"
+  },
+  "auth": {
+    "title": "RoadSOS",
+    "subtitle": "அவசரகால மறுமொழி தளம்",
+    "phone_label": "தொலைபேசி எண்",
+    "send_otp": "OTP அனுப்பு",
+    "verify_otp": "OTP சரிபார்க்கவும்",
+    "signing_in": "உள்நுழைகிறது..."
+  },
+  "dashboard": {
+    "welcome": "மீண்டும் வரவேற்கிறோம், {{name}}",
+    "monitoring_active": "கண்காணிப்பு செயலில் உள்ளது",
+    "total_incidents": "மொத்த சம்பவங்கள்",
+    "safety_score": "பாதுகாப்பு மதிப்பெண்"
+  },
+  "bystander": {
+    "emergency": "அவசரநிலை",
+    "blood_group": "இரத்த வகை",
+    "critical_allergies": "முக்கியமான ஒவ்வாமை",
+    "trigger_sos": "அவசர SOS தூண்டு",
+    "first_aid": "முதலுதவி வழிகாட்டி",
+    "loading": "அவசர தரவு ஏற்றுகிறது..."
+  }
+}

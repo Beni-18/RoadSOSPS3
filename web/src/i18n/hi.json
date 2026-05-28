@@ -1,0 +1,60 @@
+{
+  "nav": {
+    "dashboard": "डैशबोर्ड",
+    "incidents": "घटनाएं",
+    "profile": "प्रोफ़ाइल",
+    "contacts": "आपातकालीन संपर्क",
+    "vehicles": "वाहन",
+    "reports": "रिपोर्ट",
+    "analytics": "विश्लेषण",
+    "settings": "सेटिंग्स",
+    "fleet": "बेड़ा",
+    "fleet_dashboard": "बेड़ा डैशबोर्ड",
+    "fleet_incidents": "बेड़ा घटनाएं",
+    "fleet_analytics": "बेड़ा विश्लेषण",
+    "logout": "साइन आउट"
+  },
+  "common": {
+    "loading": "लोड हो रहा है...",
+    "error": "कुछ गलत हुआ",
+    "retry": "पुनः प्रयास",
+    "save": "सहेजें",
+    "cancel": "रद्द करें",
+    "delete": "हटाएं",
+    "edit": "संपादित करें",
+    "add": "जोड़ें",
+    "confirm": "पुष्टि करें",
+    "back": "वापस",
+    "search": "खोजें...",
+    "all": "सभी"
+  },
+  "auth": {
+    "title": "RoadSOS",
+    "subtitle": "आपातकालीन प्रतिक्रिया प्लेटफ़ॉर्म",
+    "phone_label": "फ़ोन नंबर",
+    "phone_placeholder": "अपना फ़ोन नंबर दर्ज करें",
+    "send_otp": "OTP भेजें",
+    "otp_label": "OTP दर्ज करें",
+    "verify_otp": "OTP सत्यापित करें",
+    "signing_in": "साइन इन हो रहा है..."
+  },
+  "dashboard": {
+    "welcome": "वापसी पर स्वागत है, {{name}}",
+    "monitoring_active": "निगरानी सक्रिय",
+    "total_incidents": "कुल घटनाएं",
+    "this_month": "इस महीने",
+    "avg_dispatch": "औसत प्रेषण",
+    "safety_score": "सुरक्षा स्कोर",
+    "recent_incidents": "हालिया घटनाएं",
+    "no_incidents": "अभी तक कोई घटना नहीं",
+    "no_incidents_desc": "सुरक्षित गाड़ी चलाएं! आपका घटना इतिहास यहाँ दिखेगा।"
+  },
+  "bystander": {
+    "emergency": "आपातकाल",
+    "blood_group": "रक्त समूह",
+    "critical_allergies": "गंभीर एलर्जी",
+    "trigger_sos": "आपातकालीन SOS चालू करें",
+    "first_aid": "प्राथमिक चिकित्सा गाइड",
+    "loading": "आपातकालीन डेटा लोड हो रहा है..."
+  }
+}

@@ -1,0 +1,95 @@
+:root {
+  /* HSL Colors for precision */
+  --bg-dark: 222 47% 11%;      /* Slate 900-ish */
+  --bg-darker: 224 71% 4%;     /* Slate 950 */
+  
+  --primary-red: 348 83% 47%;  /* Vibrant Emergency Red */
+  --primary-red-hover: 348 83% 55%;
+  
+  --warning-orange: 24 95% 53%;
+  --warning-orange-bg: 24 95% 53% / 0.1;
+  
+  --success-green: 142 71% 45%;
+  
+  --glass-bg: 215 28% 17% / 0.4;
+  --glass-border: 215 28% 17% / 0.6;
+  
+  --text-main: 210 40% 98%;
+  --text-muted: 215 20% 65%;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  background-color: hsl(var(--bg-darker));
+  background-image: radial-gradient(
+    circle at 50% -20%, 
+    hsl(var(--bg-dark) / 1) 0%, 
+    transparent 70%
+  );
+  color: hsl(var(--text-main));
+  line-height: 1.5;
+  min-height: 100dvh;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-outfit), var(--font-inter), sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: var(--font-outfit), sans-serif;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+button:focus-visible {
+  outline: 3px solid hsl(var(--primary-red));
+  outline-offset: 2px;
+}
+
+/* Glassmorphism Utilities */
+.glass-panel {
+  background: hsl(var(--glass-bg));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid hsl(var(--glass-border));
+  border-radius: 20px;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+/* Animations */
+@keyframes pulse-siren {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 hsl(var(--primary-red) / 0.7); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 20px hsl(var(--primary-red) / 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 hsl(var(--primary-red) / 0); }
+}
+
+@keyframes spin-slow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-siren {
+  animation: pulse-siren 2s infinite;
+}
+
+.animate-spin-slow {
+  animation: spin-slow 1s linear infinite;
+}

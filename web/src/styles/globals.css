@@ -1,0 +1,219 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── CSS Custom Properties ─────────────────────────────── */
+:root {
+  --bg-primary:     theme(colors.surface.50);
+  --bg-secondary:   theme(colors.surface.100);
+  --bg-card:        theme(colors.white);
+  --text-primary:   theme(colors.gray.900);
+  --text-secondary: theme(colors.gray.500);
+  --border-color:   theme(colors.gray.200);
+  --sidebar-width:  260px;
+  --topbar-height:  64px;
+}
+
+.dark {
+  --bg-primary:     theme(colors.surface.950);
+  --bg-secondary:   theme(colors.surface.900);
+  --bg-card:        theme(colors.surface.850);
+  --text-primary:   theme(colors.surface.50);
+  --text-secondary: theme(colors.surface.400);
+  --border-color:   theme(colors.surface.700);
+}
+
+/* ─── Base Reset ─────────────────────────────────────────── */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    @apply scroll-smooth;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    @apply font-sans antialiased;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display font-semibold;
+  }
+
+  /* Custom scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    @apply rounded-full;
+    background: theme(colors.surface.600);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: theme(colors.surface.500);
+  }
+
+  /* Focus visible styles */
+  :focus-visible {
+    @apply outline-none ring-2 ring-primary ring-offset-2;
+  }
+}
+
+/* ─── Component Utilities ────────────────────────────────── */
+@layer components {
+  /* Card */
+  .card {
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
+    @apply rounded-xl border shadow-card;
+  }
+
+  /* Skeleton shimmer */
+  .skeleton {
+    @apply rounded-lg animate-shimmer;
+    background: linear-gradient(
+      90deg,
+      theme(colors.surface.800) 25%,
+      theme(colors.surface.700) 50%,
+      theme(colors.surface.800) 75%
+    );
+    background-size: 200% 100%;
+  }
+
+  .dark .skeleton {
+    background: linear-gradient(
+      90deg,
+      theme(colors.surface.800) 25%,
+      theme(colors.surface.700) 50%,
+      theme(colors.surface.800) 75%
+    );
+    background-size: 200% 100%;
+  }
+
+  /* Sidebar nav item */
+  .nav-item {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
+           transition-all duration-150 cursor-pointer select-none;
+    color: var(--text-secondary);
+  }
+
+  .nav-item:hover {
+    background-color: var(--bg-secondary);
+    color: var(--text-primary);
+  }
+
+  .nav-item.active {
+    @apply text-primary-600 bg-primary-50 dark:bg-primary-950/30 dark:text-primary-400;
+  }
+
+  /* Input base */
+  .input-base {
+    @apply w-full rounded-lg border px-3 py-2.5 text-sm outline-none
+           transition-all duration-150 placeholder:text-surface-400;
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
+    color: var(--text-primary);
+  }
+
+  .input-base:focus {
+    @apply ring-2 ring-primary/50 border-primary;
+  }
+
+  .input-base:disabled {
+    @apply opacity-50 cursor-not-allowed;
+  }
+
+  /* Page container */
+  .page-container {
+    @apply max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6;
+  }
+
+  /* Table cell */
+  .table-cell {
+    @apply px-4 py-3 text-sm;
+    color: var(--text-primary);
+  }
+
+  /* Status badge */
+  .badge {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold;
+  }
+}
+
+/* ─── Utility Layer ──────────────────────────────────────── */
+@layer utilities {
+  .text-gradient-red {
+    @apply bg-gradient-to-r from-primary-500 to-primary-700 bg-clip-text text-transparent;
+  }
+
+  .border-top-separator {
+    border-color: var(--border-color);
+    @apply border-t;
+  }
+
+  .glass {
+    @apply backdrop-blur-md;
+    background-color: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+
+
+  /* Hide scrollbar while keeping scroll */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Touch target — min 44px */
+  .touch-target {
+    @apply min-h-[44px] min-w-[44px];
+  }
+}
+
+/* ─── MapLibre GL overrides ──────────────────────────────── */
+.maplibregl-map {
+  @apply rounded-xl;
+}
+
+.maplibregl-ctrl-attrib {
+  @apply text-xs opacity-60;
+}
+
+/* ─── Recharts dark mode ─────────────────────────────────── */
+.dark .recharts-cartesian-axis-tick-value {
+  fill: theme(colors.surface.400);
+}
+
+.dark .recharts-cartesian-grid-horizontal line,
+.dark .recharts-cartesian-grid-vertical line {
+  stroke: theme(colors.surface.700);
+}
+
+.dark .recharts-tooltip-wrapper .recharts-default-tooltip {
+  background-color: theme(colors.surface.800) !important;
+  border-color: theme(colors.surface.700) !important;
+  color: theme(colors.surface.100) !important;
+}
+
+/* ─── Page transition ────────────────────────────────────── */
+.page-enter {
+  animation: fade-in 0.2s ease-out;
+}
