@@ -129,11 +129,11 @@ interface ProfileStore {
   isAuthenticated: boolean;
 
   setUser: (user: User | null) => void;
-  setTokens: (access: string, refresh: string) => void;
+  setTokens: (access: string, refresh: string) => Promise<void>;
   setMedicalProfile: (profile: MedicalProfile) => void;
   setEmergencyContacts: (contacts: EmergencyContact[]) => void;
   setVehicles: (vehicles: Vehicle[]) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   loadFromStorage: () => Promise<void>;
 }
 

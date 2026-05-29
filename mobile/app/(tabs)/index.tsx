@@ -19,9 +19,10 @@ import { api } from '../../src/services/api';
 export default function HomeScreen() {
   const router = useRouter();
   const { isMonitoring, countdownActive, severity, currentScore } = useCrashStore();
-  const { activeIncident, isOnline, offlineQueueCount } = useSOSStore();
+  const { activeIncident, offlineQueueCount } = useSOSStore();
   const { user, emergencyContacts, medicalProfile } = useProfileStore();
-  const { cachedServices, isCacheValid } = useServicesStore();
+  // HIGH-12: isOnline is in useServicesStore, NOT useSOSStore
+  const { cachedServices, isOnline } = useServicesStore();
 
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [nearbyServices, setNearbyServices] = useState<any[]>([]);

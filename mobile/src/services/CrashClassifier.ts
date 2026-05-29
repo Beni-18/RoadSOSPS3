@@ -20,15 +20,16 @@ async function loadModel(): Promise<void> {
       model: require('../../assets/models/crash_detector_v1.tflite'),
     });
     modelLoaded = true;
-    console.log('[CrashClassifier] TFLite model loaded');
+    if (__DEV__) console.log('[CrashClassifier] TFLite model loaded');
   } catch (err) {
-    console.warn('[CrashClassifier] TFLite not available, using rule-based fallback:', err);
+    // Rule-based fallback is the active path — TFLite deferred (see DECISIONS.md DL-ML-01)
+    if (__DEV__) console.warn('[CrashClassifier] TFLite not available, using rule-based fallback:', err);
     modelLoaded = true; // Mark loaded so we don't keep retrying
   }
 }
 
-// Pre-warm model on app startup
-loadModel();
+// Pre-warm model on app startup — catch is handled inside loadModel's try/catch
+loadModel().catch(() => {});
 
 class CrashClassifierClass {
   async predict(window: number[][]): Promise<number> {

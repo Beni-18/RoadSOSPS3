@@ -23,7 +23,9 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       const result = await api.auth.sendOTP(phone.trim());
-      setDevHint(result.dev_hint || null); // Show OTP in dev mode
+      // dev_hint is a dev-mode-only field not in the type definition
+      const devHintResult = result as { otp_sent: boolean; expires_in: number; dev_hint?: string };
+      setDevHint(devHintResult.dev_hint || null); // Show OTP in dev mode
       setStep('otp');
     } catch (e) {
       Alert.alert('Error', 'Could not send OTP. Check if backend is running.');
@@ -41,8 +43,8 @@ export default function LoginScreen() {
       await AsyncStorage.setItem('access_token', result.access_token);
       await AsyncStorage.setItem('refresh_token', result.refresh_token);
 
-      // Update user store
-      setUser({ id: result.user_id, phone: phone.trim(), name: null });
+      // Update user store — name: undefined (not null) to satisfy User.name?: string
+      setUser({ id: result.user_id, phone: phone.trim(), name: undefined });
 
       // Navigate to main app
       router.replace('/');

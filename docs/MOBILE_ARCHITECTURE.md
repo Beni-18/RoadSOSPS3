@@ -2,6 +2,14 @@
 ## RoadSOS | React Native Deep Dive — Sensors, Battery, OEM & Background
 *Version 1.0 | May 2026*
 
+> **⚠️ ACTUAL STACK NOTE (updated 2026-05-28):**
+> The code samples below reference some planned libraries that differ from the actual implementation.
+> - **Expo SDK 54** (not 52) — `expo-router v6` is used, not React Navigation
+> - **react-native-reanimated v4** (not v3 as implied in some sections)
+> - `react-native-fast-tflite` is **NOT installed** — rule-based crash detection is active (see DECISIONS.md DL-ML-01)
+> - `drizzle-orm` is listed in package.json but `db.ts` is currently a stub — AsyncStorage is the active offline layer (see DECISIONS.md DL-DB-01)
+> The architecture patterns, battery optimization strategies, and OEM behavior descriptions remain fully valid.
+
 ---
 
 ## 1. The Hardest Mobile Problem

@@ -5,8 +5,6 @@ import * as TaskManager from 'expo-task-manager';
 import { Accelerometer, Gyroscope } from 'expo-sensors';
 import { useCrashStore } from '../store';
 import { CrashClassifier } from './CrashClassifier';
-import { db } from '../db';
-import { SensorWindow } from './types';
 
 export const CRASH_DETECTION_TASK = 'ROADSOS_CRASH_DETECTION';
 export const LOCATION_TASK = 'ROADSOS_LOCATION_TASK';
@@ -104,7 +102,7 @@ class SensorPipelineClass {
       this.writeHeartbeat();
     }, 30000);
 
-    console.log('[SensorPipeline] Started');
+    if (__DEV__) console.log('[SensorPipeline] Started');
   }
 
   stop(): void {
@@ -113,7 +111,7 @@ class SensorPipelineClass {
     this.gyroSub?.remove();
     if (this.inferenceInterval) clearInterval(this.inferenceInterval);
     if (this.heartbeatInterval) clearInterval(this.heartbeatInterval);
-    console.log('[SensorPipeline] Stopped');
+    if (__DEV__) console.log('[SensorPipeline] Stopped');
   }
 
   feedGPS(lat: number, lng: number, speed: number, accuracy: number): void {
@@ -154,7 +152,7 @@ class SensorPipelineClass {
       const { onCrashDetected, countdownActive } = useCrashStore.getState();
 
       if (!countdownActive && score >= 0.35) {
-        console.log(`[CrashDetector] Score: ${score.toFixed(3)}`);
+        if (__DEV__) console.log(`[CrashDetector] Score: ${score.toFixed(3)}`);
         onCrashDetected(score);
       }
     } catch (err) {
@@ -185,7 +183,8 @@ class SensorPipelineClass {
 
   private async writeHeartbeat(): Promise<void> {
     try {
-      const { AsyncStorage } = await import('@react-native-async-storage/async-storage');
+      // Fix CONFIRMED-05: AsyncStorage is a DEFAULT export — use .default not destructuring
+      const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
       await AsyncStorage.setItem('crash_detection_heartbeat', Date.now().toString());
     } catch (_) {}
   }
@@ -198,7 +197,7 @@ class SensorPipelineClass {
 export const SensorPipeline = new SensorPipelineClass();
 
 // ─── LOCATION BACKGROUND TASK ─────────────────────────────────────────────────
-TaskManager.defineTask(LOCATION_TASK, ({ data, error }) => {
+TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   if (error) {
     console.error('[LocationTask] Error:', error);
     return;
@@ -263,9 +262,5 @@ export async function stopCrashMonitoring(): Promise<void> {
   useCrashStore.getState().stopMonitoring();
 }
 
-// ─── SENSOR TYPES ─────────────────────────────────────────────────────────────
-export interface SensorWindow {
-  data: number[][];
-  timestamp: number;
-  gpsSpeed: number;
-}
+// SensorWindow type is defined in ./types — re-exported here for convenience
+export type { SensorWindow } from './types';

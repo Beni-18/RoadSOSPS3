@@ -2,6 +2,15 @@
 ## RoadSOS | React Native Mobile App
 *Version 1.0 | May 2026*
 
+> **⚠️ ACTUAL STACK NOTE (updated 2026-05-28):**
+> The table below describes the PLANNED stack. The ACTUAL implemented stack differs:
+> - **Expo SDK 54** (not 52)
+> - **React 19.1** (not 18)
+> - **expo-router v6 (file-based routing)** (not React Navigation v6)
+> - **react-native-reanimated v4** (not v3)
+> Trust `mobile/package.json` and the `mobile/app/` directory structure for actual implementation.
+> The rest of this document's architectural patterns remain valid — only the SDK/library versions and navigation library differ.
+
 ---
 
 ## 1. Technology Decisions

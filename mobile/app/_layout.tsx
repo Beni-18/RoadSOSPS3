@@ -1,9 +1,16 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { useProfileStore } from '../src/store';
 
 export default function RootLayout() {
+  // MEDIUM-15: Hydrate profile store from AsyncStorage on every app launch
+  useEffect(() => {
+    useProfileStore.getState().loadFromStorage();
+  }, []);
+
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
