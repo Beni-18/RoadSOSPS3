@@ -20,15 +20,21 @@ from app.routers import auth, sos, services, profile, bystander, hazards, incide
 log = structlog.get_logger()
 
 # ── CORS Origins ─────────────────────────────────────────────────────
-# Wildcard is acceptable only in development; production must list explicit origins.
+# Production: explicit origins from config (never wildcard).
+# Development: specific localhost origins (never wildcard with credentials).
 if settings.ENVIRONMENT == "production":
-    CORS_ORIGINS = [
+    _configured = [o.strip() for o in settings.ALLOWED_ORIGINS.split(",") if o.strip()]
+    CORS_ORIGINS = _configured or [
         "https://sos.roadsos.app",
         "https://roadsos.app",
         "https://www.roadsos.app",
     ]
 else:
-    CORS_ORIGINS = ["*"]
+    CORS_ORIGINS = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://localhost:8081",
+    ]
 
 
 @asynccontextmanager
@@ -49,7 +55,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS
+# CORS — credentials are only safe with explicit origins, never with "*"
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -77,4 +83,3 @@ async def global_exception_handler(request, exc):
     # Never expose internal error details in production
     detail = str(exc) if settings.ENVIRONMENT != "production" else "Internal server error"
     return JSONResponse(status_code=500, content={"detail": detail})
-

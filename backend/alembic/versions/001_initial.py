@@ -97,15 +97,7 @@ def upgrade() -> None:
     )
     op.create_index('ix_incident_events_incident', 'incident_events', ['incident_id'])
 
-    op.create_table('otp_codes',
-        sa.Column('id', sa.String(36), primary_key=True),
-        sa.Column('phone', sa.String(20)),
-        sa.Column('code', sa.String(6)),
-        sa.Column('expires_at', sa.DateTime(timezone=True)),
-        sa.Column('used', sa.Boolean(), default=False),
-        sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now()),
-    )
-    op.create_index('ix_otp_phone', 'otp_codes', ['phone'])
+
 
     op.create_table('emergency_services',
         sa.Column('id', sa.String(50), primary_key=True),
@@ -137,6 +129,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    for table in ['hazards', 'emergency_services', 'otp_codes', 'incident_events',
+    for table in ['hazards', 'emergency_services', 'incident_events',
                   'incidents', 'vehicles', 'emergency_contacts', 'medical_profiles', 'users']:
         op.drop_table(table)

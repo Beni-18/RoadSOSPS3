@@ -12,7 +12,7 @@
 │  │  Buffer    │  │  Fallback    │  │  Auto Retry    │   │
 │  └────────────┘  └──────────────┘  └───────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
-         │ HTTPS (JWT)         │ SMS (direct Android API)
+         │ HTTPS (JWT)         │ SMS (expo-sms)
          ↓                     ↓ (offline fallback)
 ┌────────────────────────┐   ┌─────────────────┐
 │   FastAPI Backend       │   │ Emergency Contact│
@@ -39,11 +39,12 @@
     └──────────┘
          │
 ┌────────────────────────┐
-│  Bystander PWA          │  (Next.js 15, Vercel)
+│  Web Dashboard          │  (React 19 + Vite, Vercel)
 │  /b/{QR_CODE}           │
 │  - Blood group, allergy │ ← Accident scene
 │  - SOS trigger button   │
 │  - First aid guide      │
+│  - Fleet management     │ ← Authenticated users
 └────────────────────────┘
 ```
 
@@ -51,7 +52,7 @@
 
 ```
 Layer 1 (Always works):
-  Direct Android SMS API → Emergency contacts
+  expo-sms fallback → Emergency contacts
   ↓ Requires: phone number only
 
 Layer 2 (Cellular):
@@ -68,7 +69,7 @@ Layer 3 (Full stack):
 ```
 Crash Detected
       │
-      ├──→ [ALWAYS] Android SMS API ───→ Emergency contacts
+      ├──→ [ALWAYS] expo-sms fallback ──→ Emergency contacts
       │
       ├──→ [IF ONLINE] POST /v1/sos/trigger ──→ Full dispatch
       │
@@ -87,19 +88,21 @@ Physical phone sensors (50Hz)
    gx, gy, gz  →  Gyroscope (rad/s)
    speed_mps   →  GPS speed
       │
- CNN-LSTM TFLite Model (INT8, ~850KB):
-   Conv1D(32, k=5) → MaxPool → Conv1D(64, k=3) → MaxPool → LSTM(64) → Dense(3)
-      │
- Output: [p_noise, p_probable, p_critical]
-      │
- Rule-based fallback (if TFLite unavailable):
-   peak_accel > 4g AND delta_v > 8 m/s AND pre_speed > 5 m/s → crash
-      │
- Severity Tier:
-   ≥0.85 → CRITICAL  (10s countdown, auto-dial)
-   ≥0.60 → PROBABLE  (20s countdown)
-   ≥0.35 → POSSIBLE  (false positive filter)
-   <0.35 → NOISE     (suppressed)
+  Active: Rule-based physics classifier:
+    peak_accel > 4g AND delta_v > 8 m/s AND pre_speed > 5 m/s → crash
+    Produces 0–1 severity score using acceleration, delta-V, and post-impact stillness
+       │
+  Planned (Phase 2): CNN-LSTM TFLite Model (INT8, ~850KB):
+    Conv1D(32, k=5) → MaxPool → Conv1D(64, k=3) → MaxPool → LSTM(64) → Dense(3)
+    Training script: ml/quick_model.py (see DECISIONS.md DL-ML-01)
+       │
+  Output: [p_noise, p_probable, p_critical]
+       │
+  Severity Tier:
+    ≥0.85 → CRITICAL  (10s countdown, auto-dial)
+    ≥0.60 → PROBABLE  (20s countdown)
+    ≥0.35 → POSSIBLE  (false positive filter)
+    <0.35 → NOISE     (suppressed)
 ```
 
 ## Database Schema
@@ -122,8 +125,9 @@ hazards ← bounding box query
 - Bystander tokens: 15-min expiry, QR-code bound
 - OTP: Redis-backed, 5-min TTL
 - Dedup: 60-second per-device Redis key
-- Medical data: encrypted at rest (PostgreSQL TDE)
+- Medical data: stored in PostgreSQL (application-layer encryption planned for production)
 - Bystander portal: first name + blood group only (no full name, no phone)
+- Secrets: managed via env vars with required-value guards (`${SECRET_KEY:?...}`)
 
 ## Scalability
 

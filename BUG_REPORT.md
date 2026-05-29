@@ -196,3 +196,47 @@ Deferred items: TFLite model training (requires hardware/ML work), i18n (post-ha
 | `mobile/src/store/index.ts` | Fixed `setTokens`/`logout` return type to `Promise<void>` |
 | `docs/FRONTEND_ARCHITECTURE.md` | Added actual stack note |
 | `docs/MOBILE_ARCHITECTURE.md` | Added actual stack note |
+
+---
+
+## DOCUMENTATION REMEDIATION SPRINT (2026-05-29)
+
+A second audit pass identified documentation drift issues (docs claiming features/versions that don't match reality). All items below were fixed in this sprint.
+
+### Summary
+
+| Severity | Count | Fixed |
+|---|---|---|
+| 🟠 HIGH (misleading claims) | 3 | 3 |
+| 🟡 MEDIUM (version drift) | 3 | 3 |
+| 🟢 LOW (cosmetic / boilerplate) | 3 | 3 |
+| **TOTAL** | **9** | **9** |
+
+### Issues Fixed
+
+| ID | File(s) | Issue | Fix | Status |
+|---|---|---|---|---|
+| L-01 | `QUICKSTART.md` | `cd pwa && npm run dev` — pwa is deprecated | Replaced with `cd web && npm run dev`, updated ports (5173/3000) | ✅ FIXED |
+| L-02 | `README.md` | Five Core Differentiators overclaimed ML-scored severity, data flywheel ✅ | Honest descriptions; data flywheel marked ⏳ Partial | ✅ FIXED |
+| L-03 | `docs/FRONTEND_ARCHITECTURE.md`, `docs/README.md` | Referenced Expo SDK 52, React Navigation v6, Reanimated v3 | Updated to SDK 54, expo-router v6, Reanimated v4 | ✅ FIXED |
+| L-04 | `docs/DEVOPS.md` | docker-compose showed OSRM + PWA services, hardcoded secrets | Rewrote to match real compose (5 services, env var guards) | ✅ FIXED |
+| L-09 | `web/README.md` | Default Vite boilerplate README | Replaced with project-specific docs (tech stack, setup, env vars) | ✅ FIXED |
+| L-10 | `ARCHITECTURE_OVERVIEW.md` | Claimed "PostgreSQL TDE encryption" | Changed to "application-layer encryption planned" | ✅ FIXED |
+| F-01 | `README.md` | Claimed "CNN-LSTM TFLite INT8 (~850KB)" as active | Clarified rule-based active, TFLite deferred Phase 2 | ✅ FIXED |
+| F-02 | `README.md`, `ARCHITECTURE_OVERVIEW.md`, `QUICKSTART.md` | Claimed "Direct Android SMS API" | Changed to "expo-sms fallback" | ✅ FIXED |
+| F-03 | `ARCHITECTURE_OVERVIEW.md` | ML pipeline showed TFLite active, rule-based as fallback | Inverted: rule-based active, TFLite planned | ✅ FIXED |
+
+### Files Modified in This Sprint
+
+| File | What changed |
+|---|---|
+| `README.md` | Complete rewrite — honest differentiators, correct tech stack, /web not /pwa |
+| `QUICKSTART.md` | pwa→web, port 5173/3000, root .env requirement, expo-sms |
+| `ARCHITECTURE_OVERVIEW.md` | ML pipeline, security (no TDE), expo-sms, web dashboard |
+| `docs/FRONTEND_ARCHITECTURE.md` | SDK 52→54, React Nav→expo-router, Reanimated v3→v4 |
+| `docs/README.md` | Tech stack TL;DR updated |
+| `docs/DEVOPS.md` | Complete rewrite matching real docker-compose.yml |
+| `web/README.md` | Replaced Vite boilerplate with project README |
+| `DECISIONS.md` | Added DL-REMEDIATION-01 |
+| `BUG_REPORT.md` | This section |
+

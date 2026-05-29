@@ -14,11 +14,15 @@
 
 ```bash
 # Already in: c:\Users\itzni\OneDrive\Desktop\RoadSOS\
-cp backend/.env.example backend/.env
-# Edit backend/.env if you have Twilio credentials (optional for demo)
+cp .env.example .env
+# Edit .env — SECRET_KEY and POSTGRES_PASSWORD are REQUIRED (docker-compose will refuse to start without them)
+# Optionally add real Twilio credentials for SMS
 ```
 
-**For demo mode** (no Twilio needed): The default `.env` uses `SKIP_SMS_IN_DEV=true`.
+> **Important:** The root `.env` file is required by `docker-compose.yml`. See `.env.example` for all variables.
+> `SECRET_KEY` and `POSTGRES_PASSWORD` have no defaults and must be set.
+
+**For demo mode** (no Twilio needed): Set `ALLOW_OTP_BYPASS=true` in `.env`.
 OTP bypass code: `123456`
 
 ---
@@ -39,13 +43,14 @@ Swagger UI: http://localhost:8000/docs
 
 ---
 
-## Step 3 — Start Bystander PWA
+## Step 3 — Start Web Dashboard
 
 ```bash
-cd pwa
+cd web
 npm install
 npm run dev
-# → http://localhost:3000
+# → http://localhost:5173 (Vite dev server)
+# Or via Docker: http://localhost:3000
 ```
 
 ---
@@ -84,7 +89,7 @@ npx expo start
 ### Offline SOS:
 1. Enable Airplane Mode on device
 2. Tap **EMERGENCY SOS**
-3. SMS sent via direct Android API
+3. SMS sent via expo-sms fallback
 4. Disable Airplane Mode → packet syncs automatically
 
 ### Crash Simulation (Dev Mode):
@@ -95,19 +100,27 @@ npx expo start
 ### Bystander QR:
 1. Profile tab → Vehicle → View QR Code
 2. Scan QR with another phone (or open URL)
-3. → http://localhost:3000/b/{QR_CODE}
+3. → http://localhost:5173/b/{QR_CODE} (dev) or http://localhost:3000/b/{QR_CODE} (Docker)
 4. Blood group shown → Trigger SOS button
 
 ---
 
-## Environment Variables (backend/.env)
+## Environment Variables (root .env)
+
+See `.env.example` in the project root. Key variables:
 
 ```env
-DATABASE_URL=postgresql+asyncpg://roadsos:roadsos@db:5432/roadsos
-REDIS_URL=redis://redis:6379
-SECRET_KEY=dev-secret-key-change-in-production-min-32-chars
-SKIP_SMS_IN_DEV=true
-OTP_BYPASS_CODE=123456
+# REQUIRED — docker-compose will refuse to start without these
+SECRET_KEY=CHANGE-ME-generate-with-openssl-rand-hex-32
+POSTGRES_PASSWORD=CHANGE-ME-use-a-strong-password
+
+# Database (defaults provided)
+POSTGRES_USER=roadsos
+POSTGRES_DB=roadsos
+
+# Dev mode
+ENVIRONMENT=development
+ALLOW_OTP_BYPASS=true
 
 # Optional — add for real SMS:
 TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -137,5 +150,7 @@ TWILIO_PHONE_NUMBER=+14155238886
 | API | http://localhost:8000 |
 | Swagger UI | http://localhost:8000/docs |
 | Health Check | http://localhost:8000/health |
-| Bystander PWA | http://localhost:3000 |
-| Demo QR | http://localhost:3000/b/{QR_CODE} |
+| Web Dashboard (Vite dev) | http://localhost:5173 |
+| Web Dashboard (Docker) | http://localhost:3000 |
+| Demo QR (dev) | http://localhost:5173/b/{QR_CODE} |
+| Demo QR (Docker) | http://localhost:3000/b/{QR_CODE} |

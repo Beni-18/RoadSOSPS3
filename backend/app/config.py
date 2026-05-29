@@ -36,7 +36,7 @@ class Settings(BaseSettings):
     FIREBASE_CREDENTIALS_PATH: Optional[str] = None
 
     # External services
-    OSRM_BASE_URL: str = "http://osrm:5000"
+    OSRM_BASE_URL: str = ""  # Optional; leave empty for haversine-only fallback
     OVERPASS_API_URL: str = "https://overpass-api.de/api/interpreter"
 
     # SOS
@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     # BIMSTEC OTP (demo: skip real SMS)
     OTP_BYPASS_CODE: str = "123456"  # For demo/testing
     SKIP_SMS_IN_DEV: bool = True
+    ALLOW_OTP_BYPASS: bool = False  # Must be explicitly enabled alongside ENVIRONMENT=development
+
+    # CORS — explicit origins for production
+    ALLOWED_ORIGINS: str = ""  # Comma-separated, e.g. https://sos.roadsos.app,https://roadsos.app
 
     model_config = {"env_file": ".env", "extra": "ignore"}
 

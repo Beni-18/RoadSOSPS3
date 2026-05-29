@@ -155,3 +155,53 @@ Plus.Code adds value for voice dictation scenarios (e.g., "Call me at 87G8+3J").
 - Both are inactive. **Only `/web` is the active frontend.**
 - Both are kept in git history. No code from either is built or deployed.
 
+---
+
+## DL-REMEDIATION-01: Documentation Remediation Sprint
+**Date:** 2026-05-29
+**Status:** Implemented
+
+### Context
+A comprehensive audit revealed that project documentation had significant drift from reality. Docs claimed features, versions, and infrastructure that did not match the actual codebase. This undermined developer trust and onboarding accuracy.
+
+### Issues Addressed
+
+| ID | Category | Issue |
+|---|---|---|
+| L-01 | QUICKSTART.md | Referenced `cd pwa && npm run dev` — should be `cd web && npm run dev` |
+| L-02 | README.md | Five Core Differentiators table overclaimed (ML-scored severity, data flywheel ✅) |
+| L-03 | docs/*.md | Multiple docs referenced Expo SDK 52 — actual is SDK 54 |
+| L-04 | DEVOPS.md | docker-compose section showed OSRM service and PWA — neither exist |
+| L-09 | web/README.md | Default Vite boilerplate README, not project-specific |
+| L-10 | ARCHITECTURE_OVERVIEW.md | Claimed "PostgreSQL TDE encryption" — not implemented |
+| F-01 | README.md | Claimed "CNN-LSTM TFLite INT8 (~850KB)" — model is 8-byte stub |
+| F-02 | README.md | Claimed "Direct Android SMS API" — actual is expo-sms |
+| F-03 | ARCHITECTURE_OVERVIEW.md | ML pipeline showed TFLite as active, rule-based as fallback — reality is inverted |
+
+### Decision
+- All documentation updated to match verified codebase state
+- Differentiators table now uses honest status indicators (✅ for real, ⏳ for partial)
+- Tech stack references updated to Expo SDK 54, React 19, expo-router v6
+- ML descriptions clarify rule-based as active, TFLite as deferred Phase 2
+- Security section no longer claims PostgreSQL TDE
+- DevOps docs match actual `docker-compose.yml` (5 services, no OSRM, env var guards)
+- QUICKSTART.md routes developers to correct directories and ports
+- web/README.md replaced with project-specific documentation
+
+### Files Modified
+- `README.md` — complete rewrite
+- `QUICKSTART.md` — pwa→web, ports, env vars
+- `ARCHITECTURE_OVERVIEW.md` — ML, security, SMS, web dashboard
+- `docs/FRONTEND_ARCHITECTURE.md` — SDK versions in table
+- `docs/MOBILE_ARCHITECTURE.md` — (note already present from prior sprint)
+- `docs/README.md` — tech stack TL;DR
+- `docs/DEVOPS.md` — complete rewrite matching real docker-compose
+- `web/README.md` — replaced boilerplate with project docs
+- `DECISIONS.md` — this entry
+- `BUG_REPORT.md` — updated with remediation sprint results
+
+### Consequences
+- Documentation now accurately represents the project
+- New developers can onboard without encountering misleading claims
+- Honest status tracking enables better sprint planning
+

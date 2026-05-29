@@ -5,7 +5,7 @@ This is the most critical router — handles all emergency dispatch.
 import asyncio
 import structlog
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, Field
@@ -20,46 +20,18 @@ from app.config import settings
 from app.services.dispatch import DispatchService
 from app.services.severity import SeverityScorer
 from app.services.locator import ServicesLocator
+from app.schemas.sos import (
+    SOSTriggerRequest,
+    SOSCancelRequest,
+    SOSSyncRequest,
+    SensorSnapshot,
+)
 
 log = structlog.get_logger()
 router = APIRouter()
 
 
-# ─── SCHEMAS ──────────────────────────────────────────────────────────────────
-
-class LocationIn(BaseModel):
-    lat: float = Field(..., ge=-90, le=90)
-    lng: float = Field(..., ge=-180, le=180)
-    accuracy_m: Optional[float] = None
-    plus_code: Optional[str] = None
-    road_name: Optional[str] = None
-
-
-class SensorSnapshot(BaseModel):
-    delta_v: Optional[float] = None
-    impact_axis: Optional[str] = None
-    pre_impact_speed: Optional[float] = None
-    peak_accel: Optional[float] = None
-    rms_accel: Optional[float] = None
-
-
-class SOSTriggerRequest(BaseModel):
-    device_id: str
-    triggered_by: str = "auto_ml"  # auto_ml | manual | bystander
-    severity_score: float = Field(..., ge=0, le=1)
-    severity_tier: str  # noise | possible | probable | critical
-    location: LocationIn
-    sensor_snapshot: Optional[SensorSnapshot] = None
-    vehicle_id: Optional[str] = None
-
-
-class SOSCancelRequest(BaseModel):
-    reason: str = "user_cancelled"
-
-
-class SOSSyncRequest(BaseModel):
-    packets: List[SOSTriggerRequest]
-
+# ─── RESPONSE SCHEMAS (router-specific) ──────────────────────────────────────
 
 class DispatchedService(BaseModel):
     type: str
@@ -85,7 +57,6 @@ class SOSTriggerResponse(BaseModel):
 @router.post("/trigger", response_model=SOSTriggerResponse)
 async def trigger_sos(
     body: SOSTriggerRequest,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: Optional[User] = Depends(get_optional_user),
     redis: aioredis.Redis = Depends(get_redis),
@@ -292,7 +263,6 @@ async def resolve_sos(
 @router.post("/sync")
 async def sync_offline_sos(
     body: SOSSyncRequest,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: Optional[User] = Depends(get_optional_user),
     redis: aioredis.Redis = Depends(get_redis),

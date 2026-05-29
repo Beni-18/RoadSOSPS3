@@ -4,13 +4,22 @@ All models use mapped_column with type annotations.
 """
 import uuid
 from datetime import datetime
-from typing import Optional, List
+from typing import Optional, List, Any
 from sqlalchemy import (
     String, Boolean, Float, Integer, Text, DateTime,
-    ForeignKey, JSON, Index, func
+    ForeignKey, JSON, Index, Column, func
 )
 from sqlalchemy.orm import DeclarativeBase, mapped_column, Mapped, relationship as orm_relationship
 from sqlalchemy.dialects.postgresql import UUID, ARRAY
+
+# PostGIS support — optional dependency.
+# geoalchemy2 is only required when running against a PostGIS-enabled database.
+try:
+    from geoalchemy2 import Geometry
+    HAS_GEOALCHEMY2 = True
+except ImportError:
+    HAS_GEOALCHEMY2 = False
+    Geometry = None  # type: ignore[assignment,misc]
 
 
 class Base(DeclarativeBase):
@@ -124,15 +133,7 @@ class IncidentEvent(Base):
     incident: Mapped["Incident"] = orm_relationship("Incident", back_populates="events")
 
 
-class OTPCode(Base):
-    __tablename__ = "otp_codes"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
-    phone: Mapped[str] = mapped_column(String(20), index=True)
-    code: Mapped[str] = mapped_column(String(6))
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    used: Mapped[bool] = mapped_column(Boolean, default=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class EmergencyService(Base):
@@ -150,6 +151,17 @@ class EmergencyService(Base):
     verified: Mapped[bool] = mapped_column(Boolean, default=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
+    # PostGIS geometry column — only available when geoalchemy2 is installed
+    if HAS_GEOALCHEMY2:
+        geom = Column(Geometry(geometry_type="POINT", srid=4326), nullable=True)
+
+    def sync_geometry(self) -> None:
+        """Populate the geom column from lat/lng (call before flush)."""
+        if HAS_GEOALCHEMY2 and self.lat is not None and self.lng is not None:
+            from geoalchemy2.shape import from_shape
+            from shapely.geometry import Point
+            self.geom = from_shape(Point(self.lng, self.lat), srid=4326)
+
 
 class Hazard(Base):
     __tablename__ = "hazards"
@@ -163,3 +175,15 @@ class Hazard(Base):
     reported_by: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id"))
     expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    # PostGIS geometry column — only available when geoalchemy2 is installed
+    if HAS_GEOALCHEMY2:
+        geom = Column(Geometry(geometry_type="POINT", srid=4326), nullable=True)
+
+    def sync_geometry(self) -> None:
+        """Populate the geom column from lat/lng (call before flush)."""
+        if HAS_GEOALCHEMY2 and self.lat is not None and self.lng is not None:
+            from geoalchemy2.shape import from_shape
+            from shapely.geometry import Point
+            self.geom = from_shape(Point(self.lng, self.lat), srid=4326)
+

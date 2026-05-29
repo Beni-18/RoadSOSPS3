@@ -52,12 +52,13 @@ Current benchmark (manual SOS apps): **3–7 minutes average**
 ## Tech Stack (TL;DR)
 
 ```
-Mobile:    React Native (Expo SDK 52) + TFLite + SQLite + Vosk
+Mobile:    React Native (Expo SDK 54, expo-router v6) + Rule-based crash detection + AsyncStorage
 Backend:   FastAPI + PostgreSQL/PostGIS + Redis + Celery
-Maps:      OpenStreetMap + MapLibre + OSRM (self-hosted)
-Notify:    FCM + Twilio SMS + WhatsApp Cloud API
-ML:        TensorFlow/Keras → TFLite INT8 quantized
-Hosting:   Render (backend) + Vercel (PWA) + Railway (jobs)
+Maps:      OpenStreetMap + MapLibre + Overpass API (OSRM graceful degradation)
+Notify:    FCM + Twilio SMS + expo-sms offline fallback
+ML:        Rule-based physics classifier active; TensorFlow/Keras → TFLite planned Phase 2
+Web:       React 19 + Vite + TailwindCSS
+Hosting:   Render (backend) + Vercel (web) + Railway (jobs)
 Cost:      $0 for MVP / hackathon prototype
 ```
 

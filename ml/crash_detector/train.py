@@ -1,10 +1,11 @@
 """
 Training script for crash detection model.
-Run: python -m ml.crash_detector.train
+Run: python -m crash_detector.train
 """
 import os
 import json
 import sys
+from pathlib import Path
 
 try:
     import numpy as np
@@ -14,8 +15,11 @@ try:
 except ImportError:
     TF_AVAILABLE = False
 
-from ml.data.generator import generate_dataset
-from ml.crash_detector.model import build_model, compile_model
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT))
+
+from data.generator import generate_dataset
+from crash_detector.model import build_model, compile_model
 
 
 def train(
@@ -130,6 +134,10 @@ def export_tflite(model, calibration_data: "np.ndarray", output_dir: str):
         print("⚠️ Model exceeds 1MB target. Consider reducing LSTM units or Conv filters.")
     else:
         print(f"✅ Model size OK: {size_kb:.1f} KB")
+
+
+# Alias for package-level import
+train_model = train
 
 
 if __name__ == "__main__":

@@ -1,6 +1,10 @@
 # DEVOPS
 ## RoadSOS | Infrastructure, CI/CD, Deployment
-*Version 1.0 | May 2026*
+*Version 1.1 | May 2026 (updated 2026-05-29)*
+
+> **⚠️ NOTE (updated 2026-05-29):**
+> This document has been updated to match the ACTUAL `docker-compose.yml` and project state.
+> Key changes: no OSRM service (graceful degradation), no PWA service, secrets via env var guards, web service replaces pwa.
 
 ---
 
@@ -11,8 +15,7 @@
 | Backend API | Render | 750h/month | FastAPI + Celery |
 | PostgreSQL | Neon | 512MB storage | Primary database |
 | Redis | Upstash | 10K cmds/day | Cache + queue |
-| PWA / Bystander Portal | Vercel | 100GB bandwidth | Next.js frontend |
-| OSRM (routing) | Railway | $5/month credit | ETA calculation |
+| Web Dashboard | Vercel | 100GB bandwidth | React + Vite frontend |
 | Object storage (reports) | Cloudflare R2 | 10GB free | PDF reports |
 | Email (OTP) | Resend | 3K emails/month | Auth OTPs |
 | SMS | Twilio | Trial credits | Emergency SMS |
@@ -20,69 +23,130 @@
 | App CI/CD | GitHub Actions | 2000 min/month | Build + test |
 | Mobile builds | EAS (Expo) | 30 builds/month | App binaries |
 
-**Estimated monthly cost at MVP: $0–$12**
+> **Note:** OSRM is NOT deployed as a service. The backend gracefully degrades ETA calculation when OSRM is unavailable (uses Haversine distance fallback). See ARCHITECTURE_OVERVIEW.md for details.
+
+**Estimated monthly cost at MVP: $0–$5**
 
 ---
 
 ## 2. Docker Setup
 
 ### `docker-compose.yml` (Local Development)
-```yaml
-version: '3.9'
 
+The real `docker-compose.yml` defines **5 services**: `api`, `worker`, `db`, `redis`, `web`.
+
+> **Important:** A root `.env` file is required. Copy `.env.example` to `.env` and set the required secrets (`SECRET_KEY`, `POSTGRES_PASSWORD`). Docker Compose will refuse to start without them.
+
+```yaml
 services:
   api:
     build: ./backend
     ports:
       - "8000:8000"
     environment:
-      - DATABASE_URL=postgresql://roadsos:roadsos@db:5432/roadsos
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-roadsos}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-roadsos}
       - REDIS_URL=redis://redis:6379
-      - SECRET_KEY=dev-secret-key-change-in-prod
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+      - ALGORITHM=HS256
+      - ACCESS_TOKEN_EXPIRE_MINUTES=60
+      - REFRESH_TOKEN_EXPIRE_DAYS=30
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-your_auth_token}
+      - TWILIO_PHONE_NUMBER=${TWILIO_PHONE_NUMBER:-+14155238886}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
+      - ALLOW_OTP_BYPASS=${ALLOW_OTP_BYPASS:-false}
+      - MAX_SOS_RADIUS_KM=25
+      - FCM_SERVER_KEY=${FCM_SERVER_KEY:-}
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./backend:/app
-    command: uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn app.main:app --reload --host 0.0.0.0 --port 8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
 
   worker:
     build: ./backend
     environment:
-      - DATABASE_URL=postgresql://roadsos:roadsos@db:5432/roadsos
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-roadsos}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-roadsos}
       - REDIS_URL=redis://redis:6379
+      - SECRET_KEY=${SECRET_KEY:?Set SECRET_KEY in .env}
+      - ENVIRONMENT=${ENVIRONMENT:-development}
     depends_on:
-      - db
-      - redis
-    command: celery -A app.tasks worker --loglevel=info
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+    command: celery -A app.tasks.celery_app worker --loglevel=info -Q default,reports,ml
+    restart: unless-stopped
 
   db:
     image: postgis/postgis:16-3.4
     environment:
-      - POSTGRES_DB=roadsos
-      - POSTGRES_USER=roadsos
-      - POSTGRES_PASSWORD=roadsos
+      - POSTGRES_DB=${POSTGRES_DB:-roadsos}
+      - POSTGRES_USER=${POSTGRES_USER:-roadsos}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "5435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-roadsos}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
-
-  osrm:
-    image: osrm/osrm-backend
     volumes:
-      - ./osrm-data:/data
-    command: osrm-routed --algorithm mld /data/india-latest.osrm
+      - redisdata:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  web:
+    build: ./web
     ports:
-      - "5000:5000"
+      - "3000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
 
 volumes:
   pgdata:
+  redisdata:
 ```
+
+### Key Differences from Original Docs
+
+| Change | Before | After |
+|---|---|---|
+| OSRM service | Included as `osrm` container | Removed — graceful degradation |
+| PWA service | `pwa` container (Next.js) | Removed — replaced by `web` |
+| Web service | Not present | `web` container (React + Vite, nginx) |
+| Secrets | Hardcoded dev values | Env var guards with `${VAR:?error}` |
+| Health checks | None | All services have health checks |
+| DB port | 5432:5432 | 5435:5432 (avoids host conflict) |
+| Redis persistence | None | AOF enabled (`--appendonly yes`) |
 
 ### `Dockerfile` (Backend)
 ```dockerfile
@@ -106,7 +170,9 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--worker
 
 ## 3. CI/CD Pipeline (GitHub Actions)
 
-### `.github/workflows/deploy.yml`
+> **Note:** As of 2026-05-29, no `.github/workflows/` directory exists in the repo. The pipeline below is the planned configuration. Create `.github/workflows/ci.yml` when ready.
+
+### Planned `.github/workflows/ci.yml`
 ```yaml
 name: CI/CD
 
@@ -147,6 +213,7 @@ jobs:
         env:
           DATABASE_URL: postgresql://test:test@localhost:5432/roadsos_test
           REDIS_URL: redis://localhost:6379
+          SECRET_KEY: test-secret-key-for-ci-only-32chars!!
 
       - name: Upload coverage
         uses: codecov/codecov-action@v4
@@ -160,7 +227,7 @@ jobs:
         run: |
           curl -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"
 
-  deploy-pwa:
+  deploy-web:
     needs: test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -169,7 +236,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - run: cd pwa && npm ci && npm run build
+      - run: cd web && npm ci && npm run build
       - uses: amondnet/vercel-action@v25
         with:
           vercel-token: ${{ secrets.VERCEL_TOKEN }}
@@ -194,38 +261,30 @@ jobs:
 
 ## 4. Environment Variables
 
-```bash
-# Backend (.env)
-DATABASE_URL=postgresql+asyncpg://user:pass@host/roadsos
-REDIS_URL=redis://localhost:6379
-SECRET_KEY=your-secret-key-min-32-chars
-ALGORITHM=HS256
-ACCESS_TOKEN_EXPIRE_MINUTES=15
-REFRESH_TOKEN_EXPIRE_DAYS=30
+All secrets are managed via the root `.env` file (see `.env.example`):
 
-# External APIs
+```bash
+# ─── REQUIRED (docker-compose will refuse to start without these) ───
+SECRET_KEY=CHANGE-ME-generate-with-openssl-rand-hex-32
+POSTGRES_PASSWORD=CHANGE-ME-use-a-strong-password
+
+# ─── DATABASE ───
+POSTGRES_USER=roadsos
+POSTGRES_DB=roadsos
+
+# ─── ENVIRONMENT ───
+ENVIRONMENT=development                    # development | staging | production
+ALLOW_OTP_BYPASS=true                      # dev only — enables OTP bypass code 123456
+
+# ─── EXTERNAL APIs ───
 TWILIO_ACCOUNT_SID=ACxxxxxxxx
 TWILIO_AUTH_TOKEN=xxxxxxxx
 TWILIO_PHONE_NUMBER=+14155238886
-WHATSAPP_API_TOKEN=xxxxxxxx
-FCM_SERVER_KEY=xxxxxxxx
-ANTHROPIC_API_KEY=sk-ant-xxxxxxxx
+FCM_SERVER_KEY=xxxxxxxx                    # Optional — for push notifications
+ANTHROPIC_API_KEY=sk-ant-xxxxxxxx          # Optional — for AI features
 
-# Services
-OSRM_BASE_URL=http://osrm:5000
-OVERPASS_API_URL=https://overpass-api.de/api/interpreter
-GOOGLE_PLACES_API_KEY=xxxxxxxx  # Optional
-
-# Storage
-CLOUDFLARE_R2_BUCKET=roadsos-reports
-CLOUDFLARE_R2_ACCESS_KEY=xxxxxxxx
-CLOUDFLARE_R2_SECRET_KEY=xxxxxxxx
-CLOUDFLARE_R2_ENDPOINT=https://xxx.r2.cloudflarestorage.com
-
-# App config
-ENVIRONMENT=production  # development | staging | production
-MAX_SOS_RADIUS_KM=25
-CACHE_TTL_HOURS=168  # 7 days
+# ─── CORS (production only) ───
+# ALLOWED_ORIGINS=https://sos.roadsos.app,https://roadsos.app
 ```
 
 ---
@@ -265,11 +324,12 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         "api": "ok",
         "database": await check_db(db),
         "redis": await check_redis(),
-        "osrm": await check_osrm(),
     }
     status = "ok" if all(v == "ok" for v in checks.values()) else "degraded"
     return {"status": status, "checks": checks, "version": "1.0.0"}
 ```
+
+> **Note:** OSRM health check removed — the system gracefully degrades when OSRM is unavailable.
 
 ### Logging (structlog)
 ```python
@@ -291,36 +351,14 @@ log.info("sos_triggered",
 
 ---
 
-## 7. OSRM Setup (India Data)
-
-```bash
-# Download India OSM data (~800MB)
-wget https://download.geofabrik.de/asia/india-latest.osm.pbf
-
-# Process with OSRM (Docker)
-docker run -t -v $(pwd):/data osrm/osrm-backend \
-  osrm-extract -p /opt/car.lua /data/india-latest.osm.pbf
-
-docker run -t -v $(pwd):/data osrm/osrm-backend \
-  osrm-partition /data/india-latest.osrm
-
-docker run -t -v $(pwd):/data osrm/osrm-backend \
-  osrm-customize /data/india-latest.osrm
-
-# Run server
-docker run -t -p 5000:5000 -v $(pwd):/data osrm/osrm-backend \
-  osrm-routed --algorithm mld /data/india-latest.osrm
-```
-
----
-
-## 8. Known DevOps Drawbacks & Mitigations
+## 7. Known DevOps Drawbacks & Mitigations
 
 | Drawback | Root Cause | Mitigation |
 |---|---|---|
 | Render free tier sleeps after 15min | No paid plan | Ping `/health` every 10 min via Betterstack |
 | Neon PostgreSQL cold start (~500ms) | Serverless DB | Connection pooling with pgbouncer; warm pool |
 | No zero-downtime deploys on free tier | Single instance | Deploy during off-peak hours; SMS queue absorbs gap |
-| OSRM India data requires 4GB RAM | Large graph | Use Railway $5 credit for OSRM only; 1GB RAM sufficient with MLD |
+| No OSRM for ETA calculation | Not deployed | Haversine distance fallback; OSRM can be added as separate service |
 | No staging environment on free tier | Cost | Use `develop` branch Render preview + Vercel preview URLs |
 | Celery worker shares Render dyno | No separate worker free | Use background threads for light tasks; Celery only for PDF gen |
+| No `.github/workflows/` yet | Not created | CI/CD pipeline documented above; create when ready |

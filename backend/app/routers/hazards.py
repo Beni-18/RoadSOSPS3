@@ -3,22 +3,16 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from pydantic import BaseModel
 from typing import Optional
 from datetime import datetime, timedelta, timezone
 
 from app.database import get_db
 from app.dependencies import get_current_user, get_optional_user
 from app.models import User, Hazard
+from app.schemas.hazard import HazardReport as HazardReportRequest
 
 router = APIRouter()
 
-
-class HazardReportRequest(BaseModel):
-    type: str  # pothole | animal | accident | waterlogging | other
-    lat: float
-    lng: float
-    severity: int = 1
 
 
 @router.get("")

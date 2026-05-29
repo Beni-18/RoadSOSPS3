@@ -49,7 +49,7 @@ export default function LoginScreen() {
       // Navigate to main app
       router.replace('/');
     } catch (e) {
-      Alert.alert('Error', 'Invalid OTP. Try: 123456 in demo mode.');
+      Alert.alert('Error', __DEV__ ? 'Invalid OTP. Check dev console for hint.' : 'Invalid OTP. Please try again.');
     }
     setLoading(false);
   };
@@ -97,7 +97,7 @@ export default function LoginScreen() {
             <>
               <Text style={styles.label}>OTP sent to {phone}</Text>
 
-              {devHint && (
+              {__DEV__ && devHint && (
                 <View style={styles.devHint}>
                   <Text style={styles.devHintText}>
                     🔧 Dev mode OTP: <Text style={styles.devHintCode}>{devHint}</Text>

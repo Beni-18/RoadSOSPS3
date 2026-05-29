@@ -5,42 +5,21 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
-from pydantic import BaseModel
 from typing import Optional, List
 
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.models import User, MedicalProfile, EmergencyContact, Vehicle
 from app.security import generate_qr_code
+from app.schemas.profile import (
+    ProfileUpdate as ProfileUpdateRequest,
+    MedicalProfileUpdate as MedicalUpdateRequest,
+    EmergencyContactCreate as ContactCreateRequest,
+    VehicleCreate as VehicleCreateRequest,
+)
 
 router = APIRouter()
 
-
-class ProfileUpdateRequest(BaseModel):
-    name: Optional[str] = None
-    fcm_token: Optional[str] = None
-
-
-class MedicalUpdateRequest(BaseModel):
-    blood_group: Optional[str] = None
-    allergies: Optional[List[str]] = None
-    conditions: Optional[List[str]] = None
-    medications: Optional[List[str]] = None
-    insurance_no: Optional[str] = None
-
-
-class ContactCreateRequest(BaseModel):
-    name: str
-    phone: str
-    relationship: Optional[str] = None
-    whatsapp_enabled: bool = True
-
-
-class VehicleCreateRequest(BaseModel):
-    type: str = "car"
-    make: Optional[str] = None
-    model: Optional[str] = None
-    registration_no: Optional[str] = None
 
 
 @router.get("/me")

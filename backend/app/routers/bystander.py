@@ -1,6 +1,6 @@
 """Bystander portal backend — no auth required."""
 import structlog
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, field_validator
@@ -54,12 +54,37 @@ class BystanderSOSRequest(BaseModel):
         return self.bystander_location or self.location
 
 
+def _get_client_ip(request: Request) -> str:
+    """Extract client IP, respecting X-Forwarded-For behind a proxy."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
 @router.get("/{qr_code}")
-async def get_victim_info(qr_code: str, db: AsyncSession = Depends(get_db)):
+async def get_victim_info(
+    qr_code: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    redis: aioredis.Redis = Depends(get_redis),
+):
     """
     Public endpoint — no auth.
     Returns non-sensitive medical info for emergency responders.
     """
+    # ── Rate limiting: 10 requests per minute per IP ──────────────────────────
+    client_ip = _get_client_ip(request)
+    rate_key = f"bystander:rate:{client_ip}"
+    rate_count = await redis.incr(rate_key)
+    if rate_count == 1:
+        await redis.expire(rate_key, 60)
+    if rate_count > 10:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many requests. Please wait 1 minute.",
+        )
+
     # Validate QR code format to prevent enumeration attacks
     if not qr_code.startswith("QR-") or len(qr_code) > 20:
         raise HTTPException(404, "QR code not found or expired")
@@ -96,8 +121,12 @@ async def get_victim_info(qr_code: str, db: AsyncSession = Depends(get_db)):
     # Generate 15-min bystander token
     bystander_token = create_bystander_token(qr_code)
 
+    # Safely extract first name — handle None, empty, or whitespace-only names
+    name_stripped = (user.name or "").strip()
+    victim_first_name = name_stripped.split()[0] if name_stripped else "Unknown"
+
     return {
-        "victim_name": user.name.split()[0] if user.name else "Unknown",  # First name only
+        "victim_name": victim_first_name,
         "blood_group": medical.blood_group if medical else None,
         "critical_allergies": (medical.allergies[:3] if medical and medical.allergies else []),
         "conditions": (medical.conditions[:3] if medical and medical.conditions else []),
@@ -201,4 +230,3 @@ async def bystander_trigger_sos(
         "message": "Emergency services have been alerted. Help is on the way.",
         "emergency_number": ambulance_number,
     }
-

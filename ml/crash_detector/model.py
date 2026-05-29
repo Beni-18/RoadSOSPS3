@@ -43,13 +43,17 @@ def build_model(input_shape=(200, 7), num_classes=3):
     return model
 
 
-def compile_model(model):
+def compile_model(model, learning_rate=1e-3):
     model.compile(
-        optimizer=keras.optimizers.Adam(learning_rate=1e-3),
+        optimizer=keras.optimizers.Adam(learning_rate=learning_rate),
         loss='sparse_categorical_crossentropy',
         metrics=['accuracy'],
     )
     return model
+
+
+# Alias for external consumers
+build_crash_detector_model = build_model
 
 
 if __name__ == "__main__":

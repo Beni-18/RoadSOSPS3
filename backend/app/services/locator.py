@@ -1,18 +1,32 @@
 """
-Services locator — finds nearby emergency services via OSM Overpass API.
-Falls back to haversine distance if OSRM unavailable.
+Services locator — finds nearby emergency services.
+
+Strategy (in priority order):
+  1. PostGIS spatial query via ST_DWithin (when db session provided)
+  2. OSM Overpass API → OSRM ETA enrichment
+  3. Hardcoded fallback seed services
 """
 import asyncio
 import math
 import hashlib
 import json
 from typing import List, Dict, Optional
+
 import httpx
 import structlog
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 
 log = structlog.get_logger()
+
+# Try importing geoalchemy2 to check PostGIS availability at module level
+try:
+    from geoalchemy2.functions import ST_DWithin, ST_MakePoint, ST_SetSRID
+    HAS_POSTGIS = True
+except ImportError:
+    HAS_POSTGIS = False
 
 OSM_SERVICE_QUERIES = {
     'hospital': '["amenity"="hospital"]',
@@ -49,28 +63,104 @@ class ServicesLocator:
         lng: float,
         severity: str = "critical",
         radius_km: float = 25,
+        db: Optional[AsyncSession] = None,
     ) -> List[Dict]:
-        """Fetch and rank emergency services by ETA or distance."""
+        """Fetch and rank emergency services by ETA or distance.
+
+        If a database session is provided and PostGIS geometry columns exist,
+        uses ST_DWithin for efficient spatial queries.  Otherwise falls back
+        to the Overpass API + haversine distance approach.
+        """
         service_types = SEVERITY_PRIORITY.get(severity, ['hospital', 'ambulance', 'police'])
 
+        # ── Strategy 1: PostGIS spatial query ─────────────────────────
+        if db is not None and HAS_POSTGIS:
+            try:
+                services = await self._query_postgis(db, lat, lng, radius_km, service_types)
+                if services:
+                    log.info("postgis_spatial_query", count=len(services))
+                    return await self._rank_services(lat, lng, services)
+            except Exception as e:
+                log.warning("PostGIS query failed, falling back to Overpass", error=str(e))
+
+        # ── Strategy 2: Overpass API ──────────────────────────────────
         try:
             services = await self._query_overpass(lat, lng, radius_km, service_types)
         except Exception as e:
             log.warning("Overpass query failed", error=str(e))
             services = self._get_fallback_services(lat, lng)
 
-        # Calculate distances
+        return await self._rank_services(lat, lng, services)
+
+    async def _rank_services(
+        self, lat: float, lng: float, services: List[Dict]
+    ) -> List[Dict]:
+        """Calculate distances, add ETA, sort, and return top 10."""
         for svc in services:
             svc['distance_km'] = haversine_km(lat, lng, svc['lat'], svc['lng'])
 
-        # Try OSRM for ETA
         services = await self._add_eta(lat, lng, services)
-
-        # Sort by ETA or distance
         services.sort(key=lambda s: s.get('eta_minutes', s.get('distance_km', 99) * 2))
-
         return services[:10]
 
+    # ── PostGIS spatial query ─────────────────────────────────────────
+    async def _query_postgis(
+        self,
+        db: AsyncSession,
+        lat: float,
+        lng: float,
+        radius_km: float,
+        service_types: List[str],
+    ) -> List[Dict]:
+        """Query emergency_services using ST_DWithin on the geom column."""
+        radius_m = radius_km * 1000
+
+        # Build type filter
+        type_placeholders = ", ".join([f":type_{i}" for i in range(len(service_types))])
+
+        query = text(f"""
+            SELECT id, name, type, sub_type, lat, lng, phone, address,
+                   country_code, verified,
+                   ST_Distance(
+                       geom::geography,
+                       ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography
+                   ) AS distance_m
+            FROM emergency_services
+            WHERE geom IS NOT NULL
+              AND type IN ({type_placeholders})
+              AND ST_DWithin(
+                  geom::geography,
+                  ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
+                  :radius_m
+              )
+            ORDER BY distance_m
+            LIMIT 20
+        """)
+
+        params = {"lat": lat, "lng": lng, "radius_m": radius_m}
+        for i, stype in enumerate(service_types):
+            params[f"type_{i}"] = stype
+
+        result = await db.execute(query, params)
+        rows = result.fetchall()
+
+        services = []
+        for row in rows:
+            services.append({
+                "id": row.id,
+                "name": row.name,
+                "type": row.type,
+                "lat": row.lat,
+                "lng": row.lng,
+                "phone": row.phone,
+                "address": row.address,
+                "verified": row.verified,
+                "distance_km": (row.distance_m or 0) / 1000,
+            })
+
+        return services
+
+    # ── Overpass API query ────────────────────────────────────────────
     async def _query_overpass(
         self, lat: float, lng: float, radius_km: float, service_types: List[str]
     ) -> List[Dict]:
@@ -206,3 +296,4 @@ out center 30;
                 "verified": False,
             },
         ]
+

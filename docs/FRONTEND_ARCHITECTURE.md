@@ -17,16 +17,16 @@
 
 | Layer | Choice | Reason |
 |---|---|---|
-| Framework | React Native (Expo SDK 52, bare workflow) | Cross-platform, large ecosystem, OTA updates |
+| Framework | React Native (Expo SDK 54, bare workflow) | Cross-platform, large ecosystem, OTA updates |
 | Language | TypeScript (strict mode) | Type safety critical for safety-critical app |
-| Navigation | React Navigation v6 | Industry standard, well-maintained |
+| Navigation | expo-router v6 (file-based routing) | Built on React Navigation, file-based, deep links |
 | State | Zustand | Lightweight, no boilerplate, works with offline-first |
 | Local DB | expo-sqlite + Drizzle ORM | Type-safe SQLite queries |
 | Networking | TanStack Query (React Query) | Smart caching + background sync |
 | Maps | react-native-maps + MapLibre GL | OSM tiles, no Google Maps dependency |
 | ML | react-native-fast-tflite | TFLite bindings, runs on UI thread bypass |
 | Voice | react-native-vosk | On-device STT, 20+ languages, fully offline |
-| Animations | React Native Reanimated v3 | Crash countdown animation, 60fps |
+| Animations | React Native Reanimated v4 | Crash countdown animation, 60fps |
 | Forms | React Hook Form + Zod | Medical profile forms with validation |
 | Icons | Lucide React Native | Consistent icon set |
 | i18n | i18next + react-i18next | 20+ language support |

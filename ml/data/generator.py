@@ -140,11 +140,34 @@ def simulate_normal_driving(duration_s: float = 4.0, avg_speed_kmh: float = 40.0
 def generate_dataset(
     n_crash: int = 5000,
     n_normal: int = 15000,
+    *,
+    n_critical: int = None,
+    n_probable: int = None,
+    n_noise: int = None,
+    verbose: bool = False,
+    **kwargs,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Generate training dataset.
     Labels: 0=normal/noise, 1=probable, 2=critical
+
+    Supports two calling conventions:
+      - Old: generate_dataset(n_crash=5000, n_normal=15000)
+      - New: generate_dataset(n_critical=400, n_probable=400, n_noise=1200)
+
+    When new-style args are provided they take priority:
+      n_crash  = n_critical + n_probable
+      n_normal = n_noise
     """
+    if any(v is not None for v in (n_critical, n_probable, n_noise)):
+        n_critical = n_critical or 0
+        n_probable = n_probable or 0
+        n_noise = n_noise or 0
+        n_crash = n_critical + n_probable
+        n_normal = n_noise
+
+    if verbose:
+        print(f"Generating dataset: {n_crash} crash + {n_normal} normal events …")
     samples = []
     labels = []
 
