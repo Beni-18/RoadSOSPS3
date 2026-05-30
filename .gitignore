@@ -23,6 +23,10 @@ venv/
 .env.local
 .env.*.local
 
+# Firebase credentials (keep local only — never push secrets)
+firebase-adminsdk.json
+**/firebase-adminsdk.json
+
 # IDE
 .vscode/
 .idea/
