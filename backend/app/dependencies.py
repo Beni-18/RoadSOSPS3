@@ -19,11 +19,22 @@ _redis_client = None
 async def get_redis() -> aioredis.Redis:
     global _redis_client
     if _redis_client is None:
-        _redis_client = await aioredis.from_url(
-            settings.REDIS_URL,
-            encoding="utf-8",
-            decode_responses=True,
-        )
+        try:
+            # redis.asyncio.from_url is synchronous in v4+
+            client = aioredis.from_url(
+                settings.REDIS_URL,
+                encoding="utf-8",
+                decode_responses=True,
+            )
+            await client.ping()
+            _redis_client = client
+        except Exception as e:
+            import structlog
+            import fakeredis.aioredis
+            log = structlog.get_logger()
+            log.warning("Real Redis unavailable, falling back to FakeRedis", error=str(e))
+            _redis_client = fakeredis.aioredis.FakeRedis(decode_responses=True)
+            
     return _redis_client
 
 

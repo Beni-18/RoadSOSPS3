@@ -127,13 +127,13 @@ class TestGetVictimInfo:
             id="bystander-empty-vehicle",
             user_id=user.id,
             type="bike",
-            qr_code="QR-EMPTYNAME",
+            qr_code="QR-A0A0A0A0",
         )
         db_session.add(vehicle)
         await db_session.flush()
         await db_session.commit()
 
-        resp = await client.get("/v1/bystander/QR-EMPTYNAME")
+        resp = await client.get("/v1/bystander/QR-A0A0A0A0")
         assert resp.status_code == 200
         data = resp.json()
         assert data["victim_name"] == "Unknown"
@@ -153,13 +153,13 @@ class TestGetVictimInfo:
             id="bystander-none-vehicle",
             user_id=user.id,
             type="car",
-            qr_code="QR-NONENAME1",
+            qr_code="QR-B0B0B0B0",
         )
         db_session.add(vehicle)
         await db_session.flush()
         await db_session.commit()
 
-        resp = await client.get("/v1/bystander/QR-NONENAME1")
+        resp = await client.get("/v1/bystander/QR-B0B0B0B0")
         assert resp.status_code == 200
         assert resp.json()["victim_name"] == "Unknown"
 
@@ -178,12 +178,12 @@ class TestGetVictimInfo:
             id="bystander-ws-vehicle",
             user_id=user.id,
             type="car",
-            qr_code="QR-WSNAME001",
+            qr_code="QR-C0C0C0C0",
         )
         db_session.add(vehicle)
         await db_session.flush()
         await db_session.commit()
 
-        resp = await client.get("/v1/bystander/QR-WSNAME001")
+        resp = await client.get("/v1/bystander/QR-C0C0C0C0")
         assert resp.status_code == 200
         assert resp.json()["victim_name"] == "Unknown"

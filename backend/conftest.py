@@ -181,3 +181,10 @@ async def auth_tokens(test_user):
         "access_token": create_access_token(test_user.id),
         "refresh_token": create_refresh_token(test_user.id),
     }
+
+
+# ── Mock Celery send_task globally to avoid Redis broker connection hanging ────
+from unittest.mock import MagicMock
+from app.tasks.celery_app import celery_app
+celery_app.send_task = MagicMock()
+

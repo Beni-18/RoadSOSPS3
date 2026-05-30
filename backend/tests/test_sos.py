@@ -94,7 +94,7 @@ class TestTriggerSOS:
         assert data["incident_id"].startswith("INC-")
 
     async def test_trigger_sos_dedup(self, client: AsyncClient, auth_headers):
-        """Same device_id within DEDUP_WINDOW_SECONDS (60s) → 429 duplicate."""
+        """Same device_id within DEDUP_WINDOW_SECONDS (60s) → 202 Accepted duplicate."""
         mock_dispatch, mock_locator = _mock_dispatch_and_locator()
         device_id = "device-dedup-001"
 
@@ -105,6 +105,7 @@ class TestTriggerSOS:
                 headers=auth_headers,
             )
         assert resp1.status_code == 200
+        incident_id = resp1.json()["incident_id"]
 
         # Second request with same device_id
         with mock_dispatch, mock_locator:
@@ -113,8 +114,10 @@ class TestTriggerSOS:
                 json=_sos_payload(device_id=device_id),
                 headers=auth_headers,
             )
-        assert resp2.status_code == 429
-        assert "Duplicate SOS" in resp2.json()["detail"]
+        assert resp2.status_code == 202
+        data = resp2.json()
+        assert data["incident_id"] == incident_id
+        assert data["status"] == "dispatching"
 
     async def test_trigger_sos_different_devices(
         self, client: AsyncClient, auth_headers

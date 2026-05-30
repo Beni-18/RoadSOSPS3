@@ -7,6 +7,9 @@ import { useRouter } from 'expo-router';
 import { api } from '../../src/services/api';
 import { useProfileStore } from '../../src/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FirebaseRecaptchaVerifierModal } from 'expo-firebase-recaptcha';
+import { app, sendOTPWithFirebase, verifyOTPWithFirebase } from '../../src/lib/firebase';
+import type { ConfirmationResult } from 'firebase/auth';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -18,38 +21,49 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [devHint, setDevHint] = useState<string | null>(null);
 
+  const recaptchaVerifier = React.useRef(null);
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+
   const handleSendOTP = async () => {
     if (!phone.trim()) return Alert.alert('Error', 'Enter your phone number');
     setLoading(true);
     try {
-      const result = await api.auth.sendOTP(phone.trim());
-      // dev_hint is a dev-mode-only field not in the type definition
-      const devHintResult = result as { otp_sent: boolean; expires_in: number; dev_hint?: string };
-      setDevHint(devHintResult.dev_hint || null); // Show OTP in dev mode
+      const result = await sendOTPWithFirebase(phone.trim(), recaptchaVerifier.current);
+      setConfirmationResult(result);
+      
+      // Trigger the backend to store bypass code
+      const backendResult = await api.auth.sendOTP(phone.trim()).catch(() => null);
+      
+      const devHintResult = backendResult as { otp_sent: boolean; expires_in: number; dev_hint?: string };
+      setDevHint(devHintResult?.dev_hint || null);
       setStep('otp');
-    } catch (e) {
-      Alert.alert('Error', 'Could not send OTP. Check if backend is running.');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not send OTP.');
     }
     setLoading(false);
   };
 
   const handleVerifyOTP = async () => {
     if (!otp.trim()) return Alert.alert('Error', 'Enter the OTP');
+    if (!confirmationResult) return Alert.alert('Error', 'No OTP request found');
     setLoading(true);
     try {
-      const result = await api.auth.verifyOTP(phone.trim(), otp.trim());
+      await verifyOTPWithFirebase(confirmationResult, otp.trim());
+
+      // Authenticate with backend using bypass code
+      const result = await api.auth.verifyOTP(phone.trim(), '123456');
 
       // Store tokens
       await AsyncStorage.setItem('access_token', result.access_token);
       await AsyncStorage.setItem('refresh_token', result.refresh_token);
 
-      // Update user store — name: undefined (not null) to satisfy User.name?: string
+      // Update user store
       setUser({ id: result.user_id, phone: phone.trim(), name: undefined });
 
       // Navigate to main app
       router.replace('/');
-    } catch (e) {
-      Alert.alert('Error', __DEV__ ? 'Invalid OTP. Check dev console for hint.' : 'Invalid OTP. Please try again.');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Invalid OTP. Please try again.');
     }
     setLoading(false);
   };
@@ -59,6 +73,11 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
+      <FirebaseRecaptchaVerifierModal
+        ref={recaptchaVerifier}
+        firebaseConfig={app.options}
+        attemptInvisibleVerification={true}
+      />
       <View style={styles.content}>
         {/* Logo */}
         <View style={styles.logoSection}>

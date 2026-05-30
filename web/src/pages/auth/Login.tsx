@@ -55,8 +55,9 @@ export default function Login() {
       setResendCooldown(60)
       toast.success(`OTP sent to ${fullPhone}`)
       setTimeout(() => otpRefs.current[0]?.focus(), 100)
-    } catch {
-      setError('Failed to send OTP. Please try again.')
+    } catch (err: any) {
+      console.error(err);
+      setError(`Failed to send OTP: ${err.message || 'Unknown error'}`)
     } finally {
       setLoading(false)
     }
@@ -124,6 +125,7 @@ export default function Login() {
 
   return (
     <div className="min-h-screen bg-surface-950 flex">
+      <div id="recaptcha-container"></div>
       {/* Left panel — branding */}
       <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-surface-900 via-surface-900 to-primary-950 flex-col justify-between p-12 relative overflow-hidden">
         {/* Background glow */}
