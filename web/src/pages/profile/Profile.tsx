@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
@@ -19,7 +19,6 @@ export default function Profile() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { clearAuth } = useAuthStore()
-  const [name, setName] = useState('')
   const [deleteInput, setDeleteInput] = useState('')
   const [showDeleteModal, setShowDeleteModal] = useState(false)
 
@@ -28,9 +27,9 @@ export default function Profile() {
     queryFn: getMyProfile,
   })
 
-  useEffect(() => {
-    if (profile?.name) setName(profile.name)
-  }, [profile])
+  const [name, setName] = useState(() => profile?.name || '')
+
+  // Remove useEffect that synced profile.name to state
 
   const updateMutation = useMutation({
     mutationFn: (data: { name: string }) => updateProfile(data),

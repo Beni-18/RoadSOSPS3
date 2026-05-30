@@ -6,50 +6,20 @@
  * Output: score in [0, 1] — probability of crash
  */
 
-// Try to import TFLite — gracefully degrade if not available
-let tflite: { run: (input: number[][][]) => Promise<number[][]> } | null = null;
 let modelLoaded = false;
 
 async function loadModel(): Promise<void> {
   if (modelLoaded) return;
-  try {
-    // Dynamic import to avoid hard crash if module missing
-    const TFLite = await import('react-native-fast-tflite');
-    // Model is bundled in assets
-    tflite = await (TFLite as any).loadTensorflowModel({
-      model: require('../../assets/models/crash_detector_v1.tflite'),
-    });
-    modelLoaded = true;
-    if (__DEV__) console.log('[CrashClassifier] TFLite model loaded');
-  } catch (err) {
-    // Rule-based fallback is the active path — TFLite deferred (see DECISIONS.md DL-ML-01)
-    if (__DEV__) console.warn('[CrashClassifier] TFLite not available, using rule-based fallback:', err);
-    modelLoaded = true; // Mark loaded so we don't keep retrying
-  }
+  if (__DEV__) console.log('[CrashClassifier] Using rule-based fallback (TFLite disabled in Expo Go).');
+  modelLoaded = true;
 }
 
-// Pre-warm model on app startup — catch is handled inside loadModel's try/catch
+// Pre-warm model on app startup
 loadModel().catch(() => {});
 
 class CrashClassifierClass {
   async predict(window: number[][]): Promise<number> {
-    // Pad or trim window to exactly 200 samples
-    const padded = this.padWindow(window, 200);
-
-    if (tflite) {
-      try {
-        const result = await tflite.run([padded]);
-        // Output: [[p_noise, p_probable, p_critical]]
-        const [pNoise, pProbable, pCritical] = result[0];
-        // Return combined crash score (weighted)
-        return pCritical + pProbable * 0.5;
-      } catch (err) {
-        console.warn('[CrashClassifier] Inference error, using fallback');
-        return this.ruleBasedScore(window);
-      }
-    } else {
-      return this.ruleBasedScore(window);
-    }
+    return this.ruleBasedScore(window);
   }
 
   private padWindow(window: number[][], targetLen: number): number[][] {

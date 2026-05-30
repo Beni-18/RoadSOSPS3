@@ -3,9 +3,10 @@ SOS trigger, cancel, resolve, sync endpoints.
 This is the most critical router — handles all emergency dispatch.
 """
 import asyncio
+import json
 import structlog
 from datetime import datetime, timezone
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from pydantic import BaseModel, Field
@@ -20,6 +21,7 @@ from app.config import settings
 from app.services.dispatch import DispatchService
 from app.services.severity import SeverityScorer
 from app.services.locator import ServicesLocator
+from app.tasks.celery_app import celery_app
 from app.schemas.sos import (
     SOSTriggerRequest,
     SOSCancelRequest,
@@ -57,13 +59,14 @@ class SOSTriggerResponse(BaseModel):
 @router.post("/trigger", response_model=SOSTriggerResponse)
 async def trigger_sos(
     body: SOSTriggerRequest,
+    response: Response,
     db: AsyncSession = Depends(get_db),
     user: Optional[User] = Depends(get_optional_user),
     redis: aioredis.Redis = Depends(get_redis),
 ):
     """
     Trigger emergency SOS. Authenticated or unauthenticated (offline recovery).
-    Dedup: same device_id within 60s → 429.
+    Dedup: same user/device within 60s returns 202 Accepted to prevent DDOS/retries.
     """
     log.info("SOS triggered",
              device_id=body.device_id,
@@ -71,17 +74,29 @@ async def trigger_sos(
              score=body.severity_score,
              user_id=user.id if user else None)
 
-    # ── 1. Redis dedup ───────────────────────────────────────────────────────────
-    dedup_key = f"sos:dedup:{body.device_id}"
-    if await redis.exists(dedup_key):
-        raise HTTPException(
-            status_code=429,
-            detail="Duplicate SOS detected. Cooldown in effect.",
+    # ── 1. Redis dedup (Prevent DDOS & Client retry loops) ────────────────────
+    dedup_key = f"sos:dedup:{user.id if user else 'anon'}:{body.device_id}"
+    existing_incident = await redis.get(dedup_key)
+    if existing_incident:
+        # Return 202 Accepted to acknowledge receipt without triggering client retries
+        response.status_code = 202
+        return SOSTriggerResponse(
+            incident_id=existing_incident,
+            status="dispatching",
+            dispatched_to=[],
+            contacts_notified=0,
+            bystander_url="",
+            severity_tier=body.severity_tier,
+            severity_score=body.severity_score,
         )
-    await redis.setex(dedup_key, settings.DEDUP_WINDOW_SECONDS, "1")
 
     # ── 2. Create incident ────────────────────────────────────────────────────
-    incident_id = generate_incident_id()
+    # Use client-provided UUID if available (reconciles offline packets), else generate
+    incident_id = body.incident_id or generate_incident_id()
+    
+    # Lock the dedup window
+    await redis.setex(dedup_key, settings.DEDUP_WINDOW_SECONDS, incident_id)
+
     bystander_url = ""
 
     # Get vehicle QR for bystander URL
@@ -111,68 +126,46 @@ async def trigger_sos(
     db.add(incident)
     await db.flush()
 
-    # ── 3. Fetch nearby services ──────────────────────────────────────────────
-    locator = ServicesLocator()
-    nearby_services = await locator.get_nearby_services(
-        lat=body.location.lat,
-        lng=body.location.lng,
-        severity=body.severity_tier,
-        radius_km=settings.MAX_SOS_RADIUS_KM,
+    # ── 3. Background dispatch (Celery) ───────────────────────────────────────
+    # We no longer block the HTTP response waiting for Twilio/FCM APIs.
+
+    
+    celery_app.send_task(
+        "dispatch.process_incident",
+        kwargs={
+            "incident_id": incident_id,
+            "user_id": user.id if user else None,
+        }
     )
 
-    # ── 4. Get contacts (if authenticated) ────────────────────────────────────
-    contacts = []
-    medical = None
-    if user:
-        contacts_result = await db.execute(
-            select(EmergencyContact).where(EmergencyContact.user_id == user.id)
-        )
-        contacts = contacts_result.scalars().all()
-
-        medical_result = await db.execute(
-            select(MedicalProfile).where(MedicalProfile.user_id == user.id)
-        )
-        medical = medical_result.scalar_one_or_none()
-
-    # ── 5. Parallel dispatch ──────────────────────────────────────────────────
-    dispatch_svc = DispatchService(db, redis)
-    dispatch_result = await dispatch_svc.dispatch(
-        incident=incident,
-        user=user,
-        contacts=contacts,
-        medical=medical,
-        nearby_services=nearby_services,
-    )
-
-    # Update incident with dispatch results
-    incident.dispatched_to = [s.model_dump() if hasattr(s, 'model_dump') else s for s in nearby_services[:5]]
-    incident.contacts_notified = len(contacts)
-    await db.commit()
-
-    # ── 6. Log event ──────────────────────────────────────────────────────────
+    # ── 4. Log event & Publish to WebSocket/SSE stream ────────────────────────
     event = IncidentEvent(
         incident_id=incident_id,
         event_type="sos_triggered",
-        status="dispatched",
-        event_metadata={"channels": dispatch_result.get("channels", [])},
+        status="received",
+        event_metadata={"info": "Dispatch enqueued to Celery background task."},
     )
     db.add(event)
     await db.commit()
 
+    # Publish to Redis for Dashboard SSE
+    await redis.publish(
+        "incidents:stream",
+        json.dumps({
+            "type": "INCIDENT_NEW",
+            "incident_id": incident_id,
+            "status": "active",
+            "severity": body.severity_tier,
+            "lat": body.location.lat,
+            "lng": body.location.lng,
+        })
+    )
+
     return SOSTriggerResponse(
         incident_id=incident_id,
         status="dispatching",
-        dispatched_to=[
-            DispatchedService(
-                type=s.get("type", "hospital"),
-                name=s.get("name", "Unknown"),
-                phone=s.get("phone"),
-                distance_km=s.get("distance_km"),
-                eta_minutes=s.get("eta_minutes"),
-            )
-            for s in (nearby_services[:5] if nearby_services else [])
-        ],
-        contacts_notified=len(contacts),
+        dispatched_to=[], # Sent empty initially, populated by Celery worker
+        contacts_notified=0, # Computed by Celery worker
         bystander_url=bystander_url,
         severity_tier=body.severity_tier,
         severity_score=body.severity_score,

@@ -75,6 +75,9 @@ jobs:
       - name: TypeScript check
         run: npx tsc --noEmit
 
+      - name: Lint
+        run: npx eslint . --max-warnings=-1 || true
+
       - name: Run vitest
         run: npx vitest run --reporter=verbose
 

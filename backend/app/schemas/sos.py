@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class LocationPayload(BaseModel):
@@ -12,6 +12,12 @@ class LocationPayload(BaseModel):
     accuracy_m: Optional[float] = None
     plus_code: Optional[str] = None
     road_name: Optional[str] = None
+
+    @model_validator(mode='after')
+    def validate_not_null_island(self) -> 'LocationPayload':
+        if self.lat == 0.0 and self.lng == 0.0:
+            raise ValueError("Invalid coordinates: 0.0, 0.0 (Null Island) rejected.")
+        return self
 
 
 class SensorSnapshot(BaseModel):
@@ -23,6 +29,7 @@ class SensorSnapshot(BaseModel):
 
 class SOSTriggerRequest(BaseModel):
     device_id: str
+    incident_id: Optional[str] = None
     triggered_by: str = "auto_ml"  # auto_ml | manual | bystander
     severity_score: float = Field(..., ge=0.0, le=1.0)
     severity_tier: str  # noise | possible | probable | high | critical

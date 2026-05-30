@@ -128,24 +128,94 @@ class NotificationHub:
         body: str,
         data: Optional[dict] = None,
         incident_id: str = "",
+        db_session=None,  # AsyncSession — pass to enable auto-purge of dead tokens
     ) -> dict:
-        if _get_firebase():
-            try:
-                from firebase_admin import messaging
-                msg = messaging.Message(
-                    notification=messaging.Notification(title=title, body=body),
-                    data={k: str(v) for k, v in (data or {}).items()},
-                    token=fcm_token,
-                )
-                response = messaging.send(msg)
-                log.info("fcm_sent", response=response, incident=incident_id)
-                return {"channel": "fcm", "status": "sent", "message_id": response}
-            except Exception as exc:
-                log.error("fcm_failed", error=str(exc))
-                return {"channel": "fcm", "status": "failed", "error": str(exc)}
-        else:
+        """Send FCM push notification via Firebase Admin SDK.
+
+        Dead tokens (Unregistered / InvalidRegistration) are automatically
+        removed from the database when db_session is provided, preventing
+        repeated failures for the same token.
+        """
+        if not _get_firebase():
             log.info("fcm_mock", token=fcm_token[:20], title=title, incident=incident_id)
             return {"channel": "fcm", "status": "mock_sent"}
+
+        try:
+            from firebase_admin import messaging, exceptions as fb_exceptions
+
+            msg = messaging.Message(
+                notification=messaging.Notification(title=title, body=body),
+                data={k: str(v) for k, v in (data or {}).items()},
+                token=fcm_token,
+            )
+            response = messaging.send(msg)
+            log.info("fcm_sent", response=response, incident=incident_id)
+            return {"channel": "fcm", "status": "sent", "message_id": response}
+
+        except Exception as exc:
+            exc_type = type(exc).__name__
+            exc_str = str(exc)
+
+            # ── Detect dead / invalid tokens ─────────────────────────────────
+            is_dead_token = (
+                isinstance(exc, Exception)
+                and any(
+                    phrase in exc_str
+                    for phrase in (
+                        "registration-token-not-registered",
+                        "Requested entity was not found",
+                        "UNREGISTERED",
+                        "INVALID_ARGUMENT",
+                        "Invalid registration",
+                        "NotRegistered",
+                    )
+                )
+            )
+
+            if is_dead_token:
+                log.warning(
+                    "fcm_dead_token_detected",
+                    token_prefix=fcm_token[:20],
+                    error=exc_str,
+                    incident=incident_id,
+                )
+                # Auto-purge from database if session provided
+                if db_session is not None:
+                    try:
+                        from sqlalchemy import update
+                        from app.models import User
+                        await db_session.execute(
+                            update(User)
+                            .where(User.fcm_token == fcm_token)
+                            .values(fcm_token=None)
+                        )
+                        await db_session.commit()
+                        log.info(
+                            "fcm_dead_token_purged",
+                            token_prefix=fcm_token[:20],
+                            incident=incident_id,
+                        )
+                    except Exception as db_exc:
+                        log.error("fcm_token_purge_failed", error=str(db_exc))
+                return {
+                    "channel": "fcm",
+                    "status": "token_expired",
+                    "error": "Token unregistered; removed from database.",
+                }
+
+            # ── Sender ID mismatch — config error, do NOT delete token ────────
+            if "SenderIdMismatch" in exc_str or "SENDER_ID_MISMATCH" in exc_str:
+                log.error(
+                    "fcm_sender_mismatch",
+                    error=exc_str,
+                    incident=incident_id,
+                    hint="Check your Firebase project credentials.",
+                )
+                return {"channel": "fcm", "status": "failed", "error": "Sender ID mismatch"}
+
+            # ── General failure — log and continue ────────────────────────────
+            log.error("fcm_failed", error=exc_str, exc_type=exc_type, incident=incident_id)
+            return {"channel": "fcm", "status": "failed", "error": exc_str}
 
     async def auto_dial(
         self,

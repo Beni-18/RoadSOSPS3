@@ -9,7 +9,7 @@ from typing import Optional, List
 
 from app.database import get_db
 from app.dependencies import get_current_user
-from app.models import User, MedicalProfile, EmergencyContact, Vehicle
+from app.models import User, MedicalProfile, EmergencyContact, Vehicle, UserSettings
 from app.security import generate_qr_code
 from app.schemas.profile import (
     ProfileUpdate as ProfileUpdateRequest,
@@ -201,3 +201,70 @@ async def get_qr_code(
 
     return StreamingResponse(buf, media_type="image/png",
                              headers={"X-QR-URL": qr_url})
+
+
+# ── Settings ──────────────────────────────────────────────────────────────────
+
+from pydantic import BaseModel
+
+
+class SettingsResponse(BaseModel):
+    auto_detect: bool = True
+    sensitivity: str = "medium"
+    auto_dial_108: bool = False
+    countdown_seconds: int = 15
+    voice_language: str = "auto"
+    telemetry_opt_in: bool = False
+    lock_screen_widget: bool = True
+    theme: str = "system"
+    locale: str = "en"
+
+
+class SettingsUpdateRequest(BaseModel):
+    auto_detect: Optional[bool] = None
+    sensitivity: Optional[str] = None
+    auto_dial_108: Optional[bool] = None
+    countdown_seconds: Optional[int] = None
+    voice_language: Optional[str] = None
+    telemetry_opt_in: Optional[bool] = None
+    theme: Optional[str] = None
+    locale: Optional[str] = None
+
+
+@router.get("/settings", response_model=SettingsResponse)
+async def get_settings(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(UserSettings).where(UserSettings.user_id == user.id)
+    )
+    settings = result.scalar_one_or_none()
+    if not settings:
+        settings = UserSettings(user_id=user.id)
+        db.add(settings)
+        await db.commit()
+        await db.refresh(settings)
+    return settings
+
+
+@router.put("/settings")
+async def update_settings(
+    body: SettingsUpdateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    result = await db.execute(
+        select(UserSettings).where(UserSettings.user_id == user.id)
+    )
+    settings = result.scalar_one_or_none()
+    if not settings:
+        settings = UserSettings(user_id=user.id)
+        db.add(settings)
+
+    update_data = body.model_dump(exclude_none=True)
+    for field, value in update_data.items():
+        setattr(settings, field, value)
+
+    await db.commit()
+    return {"updated": True}

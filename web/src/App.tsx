@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { RoleGuard } from '@/components/layout/RoleGuard'
 import { LoadingScreen } from '@/components/ui/LoadingScreen'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 // ─── Lazy-loaded pages ────────────────────────────────────
 // Auth
@@ -33,7 +34,8 @@ const ComponentGallery = lazy(() => import('./pages/dev/ComponentGallery'))
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
       <Suspense fallback={<LoadingScreen />}>
         <Routes>
           {/* ── Public routes ───────────────────────────── */}
@@ -74,6 +76,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>
       </Suspense>
-    </BrowserRouter>
+      </BrowserRouter>
+    </ErrorBoundary>
   )
 }

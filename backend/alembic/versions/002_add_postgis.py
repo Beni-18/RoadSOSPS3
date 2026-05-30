@@ -68,8 +68,8 @@ def upgrade() -> None:
     """)
 
     # Apply trigger to emergency_services
+    op.execute("DROP TRIGGER IF EXISTS trg_emergency_services_geom ON emergency_services;")
     op.execute("""
-        DROP TRIGGER IF EXISTS trg_emergency_services_geom ON emergency_services;
         CREATE TRIGGER trg_emergency_services_geom
         BEFORE INSERT OR UPDATE OF lat, lng ON emergency_services
         FOR EACH ROW
@@ -77,8 +77,8 @@ def upgrade() -> None:
     """)
 
     # Apply trigger to hazards
+    op.execute("DROP TRIGGER IF EXISTS trg_hazards_geom ON hazards;")
     op.execute("""
-        DROP TRIGGER IF EXISTS trg_hazards_geom ON hazards;
         CREATE TRIGGER trg_hazards_geom
         BEFORE INSERT OR UPDATE OF lat, lng ON hazards
         FOR EACH ROW

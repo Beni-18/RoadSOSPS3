@@ -1,9 +1,11 @@
 """Incidents history and details."""
 from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
+import redis.asyncio as aioredis
 from app.database import get_db
-from app.dependencies import get_current_user
+from app.dependencies import get_current_user, get_redis
 from app.models import User, Incident, IncidentEvent
 
 router = APIRouter()
@@ -43,6 +45,52 @@ async def list_incidents(
         "limit": limit,
         "offset": offset,
     }
+
+
+@router.get("/active/map")
+async def get_active_map_incidents(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Returns un-paginated lightweight coordinates for the Live Map."""
+    # Note: In a real fleet dashboard, this would bypass user_id for admins.
+    result = await db.execute(
+        select(Incident)
+        .where(Incident.user_id == user.id, Incident.status == "active")
+    )
+    incidents = result.scalars().all()
+    return [
+        {
+            "id": i.id,
+            "lat": i.lat,
+            "lng": i.lng,
+            "severity_tier": i.severity_tier,
+            "status": i.status,
+            "road_name": i.road_name,
+        }
+        for i in incidents
+    ]
+
+
+@router.get("/stream")
+async def incident_stream(
+    user: User = Depends(get_current_user),
+    redis: aioredis.Redis = Depends(get_redis),
+):
+    """Server-Sent Events (SSE) stream for real-time dashboard updates."""
+    async def event_generator():
+        pubsub = redis.pubsub()
+        await pubsub.subscribe("incidents:stream")
+        try:
+            async for message in pubsub.listen():
+                if message["type"] == "message":
+                    # SSE standard format
+                    yield f"data: {message['data']}\n\n"
+        finally:
+            await pubsub.unsubscribe("incidents:stream")
+            await pubsub.close()
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
 
 
 @router.get("/{incident_id}")

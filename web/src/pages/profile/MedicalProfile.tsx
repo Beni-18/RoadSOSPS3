@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, X, AlertTriangle, Shield } from 'lucide-react'
@@ -74,16 +74,14 @@ function TagInput({
 export default function MedicalProfile() {
   const { t } = useTranslation()
   const qc = useQueryClient()
-  const [form, setForm] = useState<MedicalProfileType>({})
-
   const { data: profile, isLoading } = useQuery({
     queryKey: queryKeys.profile.me(),
     queryFn: getMyProfile,
   })
 
-  useEffect(() => {
-    if (profile?.medical) setForm(profile.medical)
-  }, [profile])
+  const [form, setForm] = useState<MedicalProfileType>(() => profile?.medical ?? {})
+
+  // Removed useEffect sync
 
   const mutation = useMutation({
     mutationFn: updateMedicalProfile,

@@ -1,5 +1,6 @@
 """Celery application — bound to Redis broker/result backend."""
 from celery import Celery
+from celery.schedules import crontab
 from app.config import settings
 
 celery_app = Celery(
@@ -20,6 +21,19 @@ celery_app.conf.update(
         "default": {},
         "reports": {},
         "ml": {},
+    },
+    # ── Scheduled cleanup jobs ─────────────────────────────────────────────────
+    beat_schedule={
+        # Delete GPS pings older than 24 hours — runs daily at 2 AM UTC
+        "purge-old-location-pings-daily": {
+            "task": "cleanup.purge_old_locations",
+            "schedule": crontab(hour=2, minute=0),
+        },
+        # Delete expired hazard reports — runs every hour
+        "purge-expired-hazards-hourly": {
+            "task": "cleanup.purge_expired_hazards",
+            "schedule": crontab(minute=0),
+        },
     },
 )
 

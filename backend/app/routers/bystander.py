@@ -1,4 +1,5 @@
 """Bystander portal backend — no auth required."""
+import re
 import structlog
 from fastapi import APIRouter, HTTPException, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +19,15 @@ import redis.asyncio as aioredis
 
 log = structlog.get_logger()
 router = APIRouter()
+
+# ── QR Code validation patterns ──────────────────────────────────────────────
+# New format: QR-{uuid4}  e.g. QR-550e8400-e29b-41d4-a716-446655440000 (39 chars)
+_QR_UUID_PATTERN = re.compile(
+    r'^QR-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    re.IGNORECASE,
+)
+# Legacy format: QR-{8 HEX}  e.g. QR-A3F8B2C1 (backward compatibility)
+_QR_LEGACY_PATTERN = re.compile(r'^QR-[0-9A-F]{8}$')
 
 
 class BystanderLocation(BaseModel):
@@ -85,8 +95,9 @@ async def get_victim_info(
             detail="Too many requests. Please wait 1 minute.",
         )
 
-    # Validate QR code format to prevent enumeration attacks
-    if not qr_code.startswith("QR-") or len(qr_code) > 20:
+    # Validate QR code format — accept UUID or legacy hex tokens.
+    # This prevents enumeration of internal database IDs.
+    if not (_QR_UUID_PATTERN.match(qr_code) or _QR_LEGACY_PATTERN.match(qr_code)):
         raise HTTPException(404, "QR code not found or expired")
 
     # Find vehicle by QR code

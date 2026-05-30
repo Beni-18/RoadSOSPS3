@@ -132,7 +132,7 @@ class SensorPipelineClass {
 
     // Pre-filter: skip if GPS speed < 5 km/h (parked)
     const speedKmh = (this.lastGPS.speed || 0) * 3.6;
-    if (speedKmh < 5 && this.lastGPS.ts > 0) return;
+    if (speedKmh < 5) return;
 
     // Build [N, 7] window
     const len = Math.min(accelSamples.length, gyroSamples.length, 200);

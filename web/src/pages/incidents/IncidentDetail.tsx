@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, MapPin, Clock, Zap, Phone, User, Download, ChevronRight } from 'lucide-react'
 import { getIncident, getIncidentReport } from '@/lib/api/incidents'
+import { LiveMap, type MapIncident } from '@/components/map'
 import { queryKeys } from '@/lib/queryKeys'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -114,7 +115,7 @@ export default function IncidentDetail() {
       {/* Location */}
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><MapPin size={16} className="text-primary-500" /> Location</CardTitle></CardHeader>
-        <div className="space-y-2">
+        <div className="space-y-3">
           {incident.location.road_name && (
             <p className="text-sm font-medium text-surface-900 dark:text-surface-100">{incident.location.road_name}</p>
           )}
@@ -124,6 +125,22 @@ export default function IncidentDetail() {
           {incident.location.plus_code && (
             <p className="text-xs text-surface-500">Plus Code: {incident.location.plus_code}</p>
           )}
+          {/* Inline map showing exact incident location */}
+          <LiveMap
+            incidents={[{
+              id: incident.id,
+              lat: incident.location.lat,
+              lng: incident.location.lng,
+              severity_tier: incident.severity_tier,
+              status: incident.status,
+              road_name: incident.location.road_name,
+            } as MapIncident]}
+            center={[incident.location.lng, incident.location.lat]}
+            zoom={14}
+            height="240px"
+            singleMarker
+            className="rounded-lg overflow-hidden"
+          />
           <a
             href={`https://maps.google.com/?q=${incident.location.lat},${incident.location.lng}`}
             target="_blank"

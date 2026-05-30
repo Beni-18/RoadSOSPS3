@@ -48,32 +48,42 @@ export class OfflineQueue {
 
   static async processQueue(): Promise<void> {
     const items = await this.getAll();
-    // FIX: Skip items with too many retries (mark as failed after 5 attempts)
     const MAX_RETRIES = 5;
     const pending = items.filter(
       i => i.sync_status === 'queued' && (i.retry_count ?? 0) < MAX_RETRIES
     );
     if (pending.length === 0) return;
 
+    // We keep track of updates to apply them safely to a fresh read
+    const updates = new Map<string, Partial<OfflineQueueItem>>();
+
     for (const item of pending) {
       try {
         const packet: SOSPacket = JSON.parse(item.payload);
         await api.sos.sync([packet]);
-        // FIX: Only mark as 'sent' on confirmed success
-        item.sync_status = 'sent';
+        updates.set(item.id, { sync_status: 'sent' });
       } catch {
-        // FIX: Increment retry_count on failure; mark failed after max retries
-        item.retry_count = (item.retry_count ?? 0) + 1;
-        if (item.retry_count >= MAX_RETRIES) {
-          item.sync_status = 'failed';
+        const newRetryCount = (item.retry_count ?? 0) + 1;
+        const newStatus = newRetryCount >= MAX_RETRIES ? 'failed' : 'queued';
+        updates.set(item.id, { retry_count: newRetryCount, sync_status: newStatus });
+        if (newStatus === 'failed') {
           console.warn('[OfflineQueue] Item permanently failed after max retries:', item.id);
         }
       }
     }
 
-    // FIX: Write back all items (including unchanged ones) atomically
-    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(items));
-    const remaining = items.filter(i => i.sync_status === 'queued').length;
+    // FIX: Race condition solved. Read the queue fresh right before writing
+    // so we don't overwrite any items added while `api.sos.sync` was awaiting.
+    const freshItems = await this.getAll();
+    for (const item of freshItems) {
+      const update = updates.get(item.id);
+      if (update) {
+        Object.assign(item, update);
+      }
+    }
+
+    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(freshItems));
+    const remaining = freshItems.filter(i => i.sync_status === 'queued').length;
     useSOSStore.getState().setOfflineQueueCount(remaining);
   }
 
@@ -92,6 +102,10 @@ export async function dispatchSOS(packet: SOSPacket): Promise<{
   channels: string[];
 }> {
   const { medicalProfile, emergencyContacts, user } = useProfileStore.getState();
+
+  // FIX: Generate a client-side ID immediately so offline/online share the same ID.
+  const incidentId = packet.incident_id || `INC-${Date.now()}-${Math.random().toString(36).substring(2, 8)}`;
+  packet.incident_id = incidentId;
 
   const name = user?.name || 'Unknown';
   const bloodGroup = medicalProfile?.blood_group || 'Unknown';
@@ -120,7 +134,7 @@ export async function dispatchSOS(packet: SOSPacket): Promise<{
     const response = await api.sos.trigger(packet);
     channels.push('api', 'whatsapp', 'fcm');
     useSOSStore.getState().setActiveIncident({
-      id: response.incident_id,
+      id: response.incident_id, // server usually echoes back our packet.incident_id now
       user_id: user?.id,
       severity_score: packet.severity_score,
       severity_tier: packet.severity_tier,
@@ -142,10 +156,9 @@ export async function dispatchSOS(packet: SOSPacket): Promise<{
     await OfflineQueue.enqueue(packet);
     channels.push('offline_queued');
 
-    // Create a local incident record
-    const localId = `INC-LOCAL-${Date.now()}`;
+    // Create a local incident record using the persistent ID
     useSOSStore.getState().setActiveIncident({
-      id: localId,
+      id: incidentId,
       severity_score: packet.severity_score,
       severity_tier: packet.severity_tier,
       status: 'active',
@@ -157,7 +170,7 @@ export async function dispatchSOS(packet: SOSPacket): Promise<{
       created_at: new Date().toISOString(),
     });
 
-    return { success: true, incident_id: localId, offline: true, channels };
+    return { success: true, incident_id: incidentId, offline: true, channels };
   }
 }
 
@@ -169,9 +182,17 @@ export async function getCurrentLocation(): Promise<{
   plus_code?: string;
 } | null> {
   try {
-    const location = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.High,
-    });
+    // FIX: Use getLastKnownPositionAsync for immediate response so SOS isn't blocked.
+    let location = await Location.getLastKnownPositionAsync();
+
+    // If absolutely no previous location exists, do a low-accuracy quick fetch
+    if (!location) {
+      location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced, // Faster than High
+      });
+    }
+
+    if (!location) return null;
 
     return {
       lat: location.coords.latitude,

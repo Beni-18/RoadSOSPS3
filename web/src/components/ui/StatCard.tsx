@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react'
+import React, { type ReactNode } from 'react'
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react'
 import { cn } from '@/lib/utils/cn'
 import { Card } from './Card'
@@ -16,7 +16,7 @@ interface StatCardProps {
   className?: string
 }
 
-export function StatCard({ label, value, subValue, trend, trendLabel, icon, iconColor = 'text-primary-500', loading, className }: StatCardProps) {
+export const StatCard = React.memo(function StatCard({ label, value, subValue, trend, trendLabel, icon, iconColor = 'text-primary-500', loading, className }: StatCardProps) {
   if (loading) {
     return (
       <Card className={cn('animate-fade-in', className)}>
@@ -56,4 +56,4 @@ export function StatCard({ label, value, subValue, trend, trendLabel, icon, icon
       )}
     </Card>
   )
-}
+})

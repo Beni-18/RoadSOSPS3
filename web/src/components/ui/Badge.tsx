@@ -1,3 +1,4 @@
+import React from 'react'
 import { cn } from '@/lib/utils/cn'
 import type { SeverityTier, IncidentStatus } from '@/lib/api/incidents'
 import { getSeverityConfig, getStatusConfig } from '@/lib/utils/severity'
@@ -11,7 +12,7 @@ interface BadgeProps {
   className?: string
 }
 
-export function Badge({ children, variant = 'default', severity, status, size = 'md', className }: BadgeProps) {
+export const Badge = React.memo(function Badge({ children, variant = 'default', severity, status, size = 'md', className }: BadgeProps) {
   let colorClasses = 'bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-400'
 
   if (variant === 'severity' && severity) {
@@ -38,4 +39,4 @@ export function Badge({ children, variant = 'default', severity, status, size = 
       {children}
     </span>
   )
-}
+})

@@ -12,6 +12,15 @@ export interface IncidentLocation {
   road_name?: string
 }
 
+export interface MapIncident {
+  id: string
+  lat: number
+  lng: number
+  severity_tier: SeverityTier
+  status: IncidentStatus
+  road_name?: string
+}
+
 export interface DispatchedService {
   type: 'hospital' | 'ambulance' | 'police' | 'towing'
   name: string
@@ -159,5 +168,21 @@ export async function getIncidentReport(id: string): Promise<ReportResponse> {
     return { status: 'generating', eta_seconds: 45 }
   }
   const res = await apiClient.get<ReportResponse>(`/incidents/${id}/report`)
+  return res.data
+}
+
+export async function getActiveMapIncidents(): Promise<MapIncident[]> {
+  if (USE_MOCK) {
+    await new Promise(r => setTimeout(r, 300))
+    return MOCK_INCIDENTS.filter(i => i.status === 'active').map(i => ({
+      id: i.id,
+      lat: i.location.lat,
+      lng: i.location.lng,
+      severity_tier: i.severity_tier,
+      status: i.status,
+      road_name: i.location.road_name,
+    }))
+  }
+  const res = await apiClient.get<MapIncident[]>('/incidents/active/map')
   return res.data
 }

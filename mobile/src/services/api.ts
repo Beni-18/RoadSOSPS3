@@ -1,7 +1,14 @@
 /**
  * API client for RoadSOS backend.
- * All calls are authenticated via JWT.
- * Fails gracefully — offline fallback handled by callers.
+ * All calls are authenticated via JWT with automatic token refresh.
+ *
+ * Token Refresh Strategy (infinite-loop safe):
+ *  - A module-level `isRefreshing` flag prevents concurrent refresh calls.
+ *  - Requests that arrive while a refresh is in progress are queued and
+ *    replayed once the new token is available.
+ *  - Every request carries a `_isRetry` flag; a 401 on a retry throws
+ *    AuthError immediately — no further refresh is attempted.
+ *  - MAX RETRY COUNT = 1 per original request.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -10,50 +17,186 @@ import { SOSPacket } from '../types';
 const API_BASE = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000';
 const TIMEOUT_MS = 8000;
 
+// ─── ERROR TYPES ──────────────────────────────────────────────────────────────
+
+/** Generic HTTP error (non-401, or other transport failures). */
 class APIError extends Error {
   constructor(public status: number, message: string) {
     super(message);
+    this.name = 'APIError';
   }
 }
 
-async function getAuthHeader(): Promise<Record<string, string>> {
-  const token = await AsyncStorage.getItem('access_token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
+/**
+ * Thrown when authentication fails unrecoverably:
+ *   - No refresh token available.
+ *   - Refresh token is expired / rejected by server.
+ *   - A retried request still returns 401.
+ *
+ * Catch this in UI layers to navigate to the Login screen.
+ */
+export class AuthError extends Error {
+  constructor(message = 'Authentication failed. Please log in again.') {
+    super(message);
+    this.name = 'AuthError';
+  }
 }
+
+// ─── TOKEN REFRESH STATE ──────────────────────────────────────────────────────
+
+/** True while a /auth/refresh call is in-flight. */
+let isRefreshing = false;
+
+/**
+ * Callbacks waiting for a new token.
+ * Each subscriber is called with the fresh access_token (or rejected on failure).
+ */
+let refreshSubscribers: Array<(token: string) => void> = [];
+let refreshRejecters: Array<(err: unknown) => void> = [];
+
+/** Notify all queued subscribers that a new token is ready. */
+function notifySubscribers(newToken: string): void {
+  refreshSubscribers.forEach((cb) => cb(newToken));
+  refreshSubscribers = [];
+  refreshRejecters = [];
+}
+
+/** Reject all queued subscribers (refresh failed). */
+function rejectSubscribers(err: unknown): void {
+  refreshRejecters.forEach((cb) => cb(err));
+  refreshSubscribers = [];
+  refreshRejecters = [];
+}
+
+/**
+ * Return a Promise that resolves with the new access_token once the
+ * in-flight refresh completes, or rejects if it fails.
+ */
+function waitForRefresh(): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    refreshSubscribers.push(resolve);
+    refreshRejecters.push(reject);
+  });
+}
+
+// ─── TOKEN REFRESH LOGIC ──────────────────────────────────────────────────────
+
+/**
+ * Attempt to exchange the stored refresh_token for a new access_token.
+ *
+ * - If no refresh_token exists  → throws AuthError immediately.
+ * - On server success           → saves new access_token, returns it.
+ * - On server failure           → clears both tokens, throws AuthError.
+ */
+async function attemptTokenRefresh(): Promise<string> {
+  const storedRefreshToken = await AsyncStorage.getItem('refresh_token');
+
+  if (!storedRefreshToken) {
+    throw new AuthError('No refresh token available.');
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  try {
+    const res = await fetch(`${API_BASE}/v1/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: storedRefreshToken }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (!res.ok) {
+      // Refresh token is invalid/expired — wipe credentials.
+      await AsyncStorage.multiRemove(['access_token', 'refresh_token']);
+      throw new AuthError('Session expired. Please log in again.');
+    }
+
+    const { access_token } = (await res.json()) as { access_token: string };
+    await AsyncStorage.setItem('access_token', access_token);
+    return access_token;
+  } catch (err) {
+    clearTimeout(timeout);
+    if (err instanceof AuthError) throw err;
+    // Network / timeout error during refresh — also clear tokens.
+    await AsyncStorage.multiRemove(['access_token', 'refresh_token']);
+    throw new AuthError('Could not refresh session. Please log in again.');
+  }
+}
+
+// ─── CORE REQUEST FUNCTION ────────────────────────────────────────────────────
 
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
   requireAuth = true,
+  _isRetry = false,
 ): Promise<T> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+
   if (requireAuth) {
-    Object.assign(headers, await getAuthHeader());
+    const token = await AsyncStorage.getItem('access_token');
+    if (token) headers['Authorization'] = `Bearer ${token}`;
   }
 
+  let res: Response;
   try {
-    const res = await fetch(`${API_BASE}/v1${path}`, {
+    res = await fetch(`${API_BASE}/v1${path}`, {
       method,
       headers,
       body: body ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
     clearTimeout(timeout);
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({ detail: res.statusText }));
-      throw new APIError(res.status, err.detail || 'Request failed');
-    }
-
-    return res.json() as Promise<T>;
   } catch (err) {
     clearTimeout(timeout);
     throw err;
   }
+
+  // ── Happy path ─────────────────────────────────────────────────────────────
+  if (res.ok) {
+    return res.json() as Promise<T>;
+  }
+
+  // ── 401 Handling ───────────────────────────────────────────────────────────
+  if (res.status === 401 && requireAuth) {
+    // Guard: this is already a retried request → do NOT refresh again.
+    if (_isRetry) {
+      throw new AuthError('Token invalid after refresh. Please log in again.');
+    }
+
+    // ── Case 1: A refresh is already in progress — queue and wait ─────────
+    if (isRefreshing) {
+      const newToken = await waitForRefresh(); // may throw AuthError
+      // Retry this request once with the fresh token.
+      return request<T>(method, path, body, requireAuth, true);
+    }
+
+    // ── Case 2: Initiate a refresh ─────────────────────────────────────────
+    isRefreshing = true;
+    try {
+      const newToken = await attemptTokenRefresh();
+      notifySubscribers(newToken);
+      // Retry original request once.
+      return request<T>(method, path, body, requireAuth, true);
+    } catch (err) {
+      rejectSubscribers(err);
+      // Re-throw as AuthError (may already be one).
+      if (err instanceof AuthError) throw err;
+      throw new AuthError('Authentication failed.');
+    } finally {
+      isRefreshing = false;
+    }
+  }
+
+  // ── Other HTTP errors ──────────────────────────────────────────────────────
+  const errBody = await res.json().catch(() => ({ detail: res.statusText }));
+  throw new APIError(res.status, (errBody as any).detail || 'Request failed');
 }
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────

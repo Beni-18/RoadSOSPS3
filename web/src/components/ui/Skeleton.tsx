@@ -1,3 +1,4 @@
+import React from 'react'
 import { cn } from '@/lib/utils/cn'
 
 interface SkeletonProps {
@@ -6,11 +7,11 @@ interface SkeletonProps {
   height?: string
 }
 
-export function Skeleton({ className, height = 'h-4' }: SkeletonProps) {
+export const Skeleton = React.memo(function Skeleton({ className, height = 'h-4' }: SkeletonProps) {
   return <div className={cn('skeleton', height, className)} />
-}
+})
 
-export function SkeletonCard({ lines = 3 }: { lines?: number }) {
+export const SkeletonCard = React.memo(function SkeletonCard({ lines = 3 }: { lines?: number }) {
   return (
     <div className="card p-5 space-y-3 animate-fade-in">
       <Skeleton height="h-5" className="w-1/3" />
@@ -19,9 +20,9 @@ export function SkeletonCard({ lines = 3 }: { lines?: number }) {
       ))}
     </div>
   )
-}
+})
 
-export function SkeletonTable({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
+export const SkeletonTable = React.memo(function SkeletonTable({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
   return (
     <div className="space-y-2">
       {Array.from({ length: rows }).map((_, r) => (
@@ -33,4 +34,4 @@ export function SkeletonTable({ rows = 5, cols = 4 }: { rows?: number; cols?: nu
       ))}
     </div>
   )
-}
+})

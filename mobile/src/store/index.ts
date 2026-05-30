@@ -134,6 +134,8 @@ interface ProfileStore {
   setEmergencyContacts: (contacts: EmergencyContact[]) => void;
   setVehicles: (vehicles: Vehicle[]) => void;
   logout: () => Promise<void>;
+  /** Nuclear logout — clears ALL stored data including profile, contacts, vehicles. */
+  clearAllAuthData: () => Promise<void>;
   loadFromStorage: () => Promise<void>;
 }
 
@@ -179,14 +181,36 @@ export const useProfileStore = create<ProfileStore>((set) => ({
     });
   },
 
-  loadFromStorage: async () => {
-    const [access, refresh, medical, contacts, vehicles] = await Promise.all([
-      AsyncStorage.getItem('access_token'),
-      AsyncStorage.getItem('refresh_token'),
-      AsyncStorage.getItem('medical_profile'),
-      AsyncStorage.getItem('emergency_contacts'),
-      AsyncStorage.getItem('vehicles'),
+  clearAllAuthData: async () => {
+    // Nuclear logout: wipe ALL locally stored data
+    await AsyncStorage.multiRemove([
+      'access_token',
+      'refresh_token',
+      'medical_profile',
+      'emergency_contacts',
+      'vehicles',
     ]);
+    set({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      medicalProfile: null,
+      emergencyContacts: [],
+      vehicles: [],
+      isAuthenticated: false,
+    });
+  },
+
+  loadFromStorage: async () => {
+    const keys = ['access_token', 'refresh_token', 'medical_profile', 'emergency_contacts', 'vehicles'] as const;
+    const pairs = await AsyncStorage.multiGet([...keys]);
+    const values = Object.fromEntries(pairs) as Record<string, string | null>;
+
+    const access = values['access_token'];
+    const refresh = values['refresh_token'];
+    const medical = values['medical_profile'];
+    const contacts = values['emergency_contacts'];
+    const vehicles = values['vehicles'];
 
     const updates: Partial<ProfileStore> = {};
     if (access) { updates.accessToken = access; updates.isAuthenticated = true; }

@@ -30,20 +30,20 @@ def build_sms_message(
     name: str,
     lat: float,
     lng: float,
-    blood_group: str,
-    allergy: str,
     plus_code: str,
     incident_id: str,
 ) -> str:
     """Builds DLT-compliant SMS. Encodes emoji separately so ASCII count stays ≤160."""
     maps_url = f"maps.google.com/?q={lat:.4f},{lng:.4f}"
     short_id = incident_id[:8] if incident_id else "INC"
+    
+    # Mask PII: Use only the first initial of the name, e.g. "John Doe" -> "J***"
+    masked_name = f"{name[0]}***" if name and name != "Unknown" else "Unknown User"
+    
     msg = (
-        f"\U0001f6a8ROADSOS: {name[:15]} may be in crash.\n"
+        f"\U0001f6a8ROADSOS: {masked_name} may be in crash.\n"
         f"Location: {maps_url}\n"
         f"Code:{plus_code or 'N/A'}\n"
-        f"Blood:{blood_group}\n"
-        f"Allergy:{allergy[:15]}\n"
         f"ID:{short_id}\nCall 108!"
     )
     # SMS segments: limit at 160 GSM-7 chars
@@ -65,16 +65,12 @@ class DispatchService:
     ) -> dict:
         """Fan out all notifications in parallel."""
         name = user.name or "Unknown" if user else "Unknown"
-        blood_group = medical.blood_group or "Unknown" if medical else "Unknown"
-        allergy = (medical.allergies[0] if medical and medical.allergies else "None known")
         plus_code = incident.plus_code or "N/A"
 
         sms_msg = build_sms_message(
             name=name,
             lat=incident.lat or 0,
             lng=incident.lng or 0,
-            blood_group=blood_group,
-            allergy=allergy,
             plus_code=plus_code,
             incident_id=incident.id,
         )

@@ -50,6 +50,7 @@ export type SeverityTier = 'noise' | 'possible' | 'probable' | 'critical';
 
 export interface SOSPacket {
   device_id: string;
+  incident_id?: string; // Optional client-generated UUID for offline reconciliation
   triggered_by: 'auto_ml' | 'manual' | 'bystander';
   severity_score: number;
   severity_tier: SeverityTier;

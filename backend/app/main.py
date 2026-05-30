@@ -15,7 +15,14 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import engine, Base
-from app.routers import auth, sos, services, profile, bystander, hazards, incidents, telemetry, health
+from app.routers import auth, sos, services, profile, bystander, hazards, incidents, telemetry, health, analytics
+import sentry_sdk
+
+sentry_sdk.init(
+    dsn=getattr(settings, "SENTRY_DSN", None),
+    traces_sample_rate=1.0,
+    environment=settings.ENVIRONMENT,
+)
 
 log = structlog.get_logger()
 
@@ -75,6 +82,7 @@ app.include_router(bystander.router, prefix=f"{API_V1}/bystander", tags=["bystan
 app.include_router(hazards.router, prefix=f"{API_V1}/hazards", tags=["hazards"])
 app.include_router(incidents.router, prefix=f"{API_V1}/incidents", tags=["incidents"])
 app.include_router(telemetry.router, prefix=f"{API_V1}/telemetry", tags=["telemetry"])
+app.include_router(analytics.router, prefix=f"{API_V1}/analytics", tags=["analytics"])
 
 
 @app.exception_handler(Exception)

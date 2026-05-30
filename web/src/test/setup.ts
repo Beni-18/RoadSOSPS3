@@ -22,12 +22,10 @@ Object.defineProperty(window, 'matchMedia', {
 // ── Mock import.meta.env defaults for tests ──────────────────────────────────
 // Vitest handles import.meta.env natively, but we set defaults here
 if (!import.meta.env.VITE_API_BASE_URL) {
-  // @ts-expect-error — test env setup
-  import.meta.env.VITE_API_BASE_URL = 'http://localhost:8000/v1'
+  (import.meta.env as Record<string, string>).VITE_API_BASE_URL = 'http://localhost:8000/v1'
 }
 if (!import.meta.env.VITE_USE_MOCK_DATA) {
-  // @ts-expect-error — test env setup
-  import.meta.env.VITE_USE_MOCK_DATA = 'true'
+  (import.meta.env as Record<string, string>).VITE_USE_MOCK_DATA = 'true'
 }
 
 // ── Mock localStorage ────────────────────────────────────────────────────────

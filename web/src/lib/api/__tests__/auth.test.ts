@@ -8,7 +8,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // Dynamic import so env vars are already set by setup.ts
 describe('Auth API (mock mode)', () => {
   beforeEach(() => {
+    vi.resetModules()
     vi.restoreAllMocks()
+    // Ensure mock mode is active for every test
+    import.meta.env.VITE_USE_MOCK_DATA = 'true'
   })
 
   it('sendOTP returns otp_sent=true and expires_in=300', async () => {

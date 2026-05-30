@@ -1,7 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuthStore, type UserRole } from '@/stores/authStore'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 
 interface RoleGuardProps {
   requiredRole?: UserRole
@@ -32,5 +32,12 @@ function RedirectWithToast({ to, message }: { to: string; message: string }) {
   useEffect(() => {
     toast.error(message)
   }, [message])
+  // Small delay to allow toast to render before navigation unmounts this component
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), 50)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!ready) return null
   return <Navigate to={to} replace />
 }

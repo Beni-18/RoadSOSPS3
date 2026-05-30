@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  Search, Filter, ChevronRight, AlertTriangle, ChevronDown
+  Search, Filter, ChevronRight, AlertTriangle, ChevronDown, Map
 } from 'lucide-react'
-import { getIncidents, type IncidentFilters, type Incident } from '@/lib/api/incidents'
+import { getIncidents, getActiveMapIncidents, type IncidentFilters, type Incident } from '@/lib/api/incidents'
+import { LiveMap } from '@/components/map'
 import { queryKeys } from '@/lib/queryKeys'
+import { useIncidentStream } from '@/hooks/useIncidentStream'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
@@ -25,12 +27,21 @@ export default function IncidentList() {
   const [filters, setFilters] = useState<IncidentFilters>({ page: 1, per_page: PAGE_SIZE })
   const [search, setSearch] = useState('')
   const [showFilters, setShowFilters] = useState(false)
+  const [showMap, setShowMap] = useState(false)
+
+  useIncidentStream()
 
   const { data, isLoading, isFetching } = useQuery({
     queryKey: queryKeys.incidents.list(filters as Record<string, unknown>),
     queryFn: () => getIncidents(filters),
     staleTime: 1000 * 60,
     placeholderData: (prev) => prev,
+  })
+
+  const { data: activeMapIncidents } = useQuery({
+    queryKey: ['activeMapIncidents'],
+    queryFn: () => getActiveMapIncidents(),
+    staleTime: 1000 * 60,
   })
 
   const incidents = data?.incidents ?? []
@@ -53,15 +64,27 @@ export default function IncidentList() {
             </p>
           )}
         </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          icon={<Filter size={14} />}
-          iconRight={<ChevronDown size={14} className={showFilters ? 'rotate-180 transition-transform' : 'transition-transform'} />}
-          onClick={() => setShowFilters(!showFilters)}
-        >
-          Filters
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Map size={14} />}
+            onClick={() => setShowMap(!showMap)}
+            aria-pressed={showMap}
+            aria-label={showMap ? 'Hide map' : 'Show map'}
+          >
+            {showMap ? 'Hide Map' : 'Map'}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Filter size={14} />}
+            iconRight={<ChevronDown size={14} className={showFilters ? 'rotate-180 transition-transform' : 'transition-transform'} />}
+            onClick={() => setShowFilters(!showFilters)}
+          >
+            Filters
+          </Button>
+        </div>
       </div>
 
       {/* Search + filters */}
@@ -116,6 +139,16 @@ export default function IncidentList() {
           </div>
         )}
       </div>
+
+      {/* Live Map */}
+      {showMap && (
+        <LiveMap
+          incidents={activeMapIncidents || []}
+          height="360px"
+          className="animate-slide-down"
+          onIncidentClick={(id) => navigate(`/incidents/${id}`)}
+        />
+      )}
 
       {/* Table */}
       <Card padding="none">

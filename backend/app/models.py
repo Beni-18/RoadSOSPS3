@@ -41,10 +41,26 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     fcm_token: Mapped[Optional[str]] = mapped_column(String(500))
 
-    medical_profile: Mapped[Optional["MedicalProfile"]] = orm_relationship("MedicalProfile", back_populates="user", uselist=False, lazy="joined")
+    medical_profile: Mapped[Optional["MedicalProfile"]] = orm_relationship("MedicalProfile", back_populates="user", uselist=False, lazy="select")
     emergency_contacts: Mapped[List["EmergencyContact"]] = orm_relationship("EmergencyContact", back_populates="user", lazy="select")
     vehicles: Mapped[List["Vehicle"]] = orm_relationship("Vehicle", back_populates="user", lazy="select")
     incidents: Mapped[List["Incident"]] = orm_relationship("Incident", back_populates="user", lazy="select")
+
+
+class UserSettings(Base):
+    __tablename__ = "user_settings"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), unique=True)
+    auto_detect: Mapped[bool] = mapped_column(Boolean, default=True)
+    sensitivity: Mapped[str] = mapped_column(String(10), default="medium")
+    auto_dial_108: Mapped[bool] = mapped_column(Boolean, default=False)
+    countdown_seconds: Mapped[int] = mapped_column(Integer, default=15)
+    voice_language: Mapped[str] = mapped_column(String(10), default="auto")
+    telemetry_opt_in: Mapped[bool] = mapped_column(Boolean, default=False)
+    theme: Mapped[str] = mapped_column(String(10), default="system")
+    locale: Mapped[str] = mapped_column(String(5), default="en")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
 class MedicalProfile(Base):
@@ -85,7 +101,7 @@ class Vehicle(Base):
     make: Mapped[Optional[str]] = mapped_column(String(50))
     model: Mapped[Optional[str]] = mapped_column(String(50))
     registration_no: Mapped[Optional[str]] = mapped_column(String(20))
-    qr_code: Mapped[str] = mapped_column(String(20), unique=True)
+    qr_code: Mapped[str] = mapped_column(String(40), unique=True)  # UUID format: QR-{uuid4}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     user: Mapped["User"] = orm_relationship("User", back_populates="vehicles")

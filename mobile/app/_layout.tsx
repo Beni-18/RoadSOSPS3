@@ -1,17 +1,37 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { LogBox } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import * as SplashScreen from 'expo-splash-screen';
 import { useProfileStore } from '../src/store';
+import { ErrorBoundary } from '../src/components/ErrorBoundary';
+
+// Suppress the Expo Go push notification warning on Android SDK 53+
+LogBox.ignoreLogs([
+  'expo-notifications: Android Push notifications',
+]);
+
+SplashScreen.preventAutoHideAsync();
+
 
 export default function RootLayout() {
-  // MEDIUM-15: Hydrate profile store from AsyncStorage on every app launch
+  const [isReady, setIsReady] = useState(false);
+
   useEffect(() => {
-    useProfileStore.getState().loadFromStorage();
+    async function prepare() {
+      await useProfileStore.getState().loadFromStorage();
+      setIsReady(true);
+      await SplashScreen.hideAsync();
+    }
+    prepare();
   }, []);
 
+  if (!isReady) return null;
+
   return (
+    <ErrorBoundary>
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <StatusBar style="light" backgroundColor="#0F172A" />
@@ -50,5 +70,6 @@ export default function RootLayout() {
         </Stack>
       </SafeAreaProvider>
     </GestureHandlerRootView>
+    </ErrorBoundary>
   );
 }

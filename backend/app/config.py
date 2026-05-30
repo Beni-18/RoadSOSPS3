@@ -20,14 +20,15 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
     # Database
-    DATABASE_URL: str = "postgresql+asyncpg://roadsos:roadsos@db:5432/roadsos"
+    DATABASE_URL: str = "postgresql+asyncpg://roadsos:CHANGE_ME@db:5432/roadsos"
+
 
     # Redis
     REDIS_URL: str = "redis://redis:6379"
 
     # Twilio (SMS/WhatsApp/Voice)
-    TWILIO_ACCOUNT_SID: str = "ACXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-    TWILIO_AUTH_TOKEN: str = "your_auth_token"
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_AUTH_TOKEN: str = ""
     TWILIO_PHONE_NUMBER: str = "+14155238886"
     TWILIO_WHATSAPP_FROM: str = "whatsapp:+14155238886"
 
@@ -120,16 +121,37 @@ def get_settings() -> Settings:
                 "[CRITICAL] SECRET_KEY is the default dev value. "
                 "Set a cryptographically random SECRET_KEY before deploying to production!"
             )
+        if "CHANGE_ME" in s.DATABASE_URL or "roadsos:roadsos" in s.DATABASE_URL:
+            raise RuntimeError(
+                "[CRITICAL] DATABASE_URL uses default dev credentials in production. "
+                "Set a strong POSTGRES_PASSWORD in your .env file!"
+            )
         if s.DEBUG:
             warnings.warn(
                 "[WARNING] DEBUG=True in production environment. This leaks tracebacks!",
                 stacklevel=2,
             )
-    elif s.SECRET_KEY == _DEFAULT_SECRET:
-        warnings.warn(
-            "[WARNING] Using default SECRET_KEY. Do NOT deploy to production without changing it!",
-            stacklevel=2,
-        )
+        # ── OTP bypass is FORBIDDEN in production ─────────────────────────────
+        if s.ALLOW_OTP_BYPASS:
+            raise RuntimeError(
+                "[CRITICAL SECURITY] ALLOW_OTP_BYPASS=True is FORBIDDEN in production. "
+                "This allows anyone to log into any account using the code '123456'. "
+                "Set ALLOW_OTP_BYPASS=False in your production .env file immediately!"
+            )
+    else:
+        if s.SECRET_KEY == _DEFAULT_SECRET:
+            warnings.warn(
+                "[WARNING] Using default SECRET_KEY. Do NOT deploy to production without changing it!",
+                stacklevel=2,
+            )
+        # ── Dev-mode bypass warning ───────────────────────────────────────────
+        if s.ALLOW_OTP_BYPASS:
+            import logging
+            logging.getLogger("roadsos.security").warning(
+                "[DEV ONLY] OTP bypass is ACTIVE. Any account can be accessed with code '%s'. "
+                "Ensure ALLOW_OTP_BYPASS=False before production deployment.",
+                s.OTP_BYPASS_CODE,
+            )
     return s
 
 

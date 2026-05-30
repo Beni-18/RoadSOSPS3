@@ -86,7 +86,7 @@ export default function Dashboard() {
           icon={<AlertTriangle size={20} />}
           iconColor="text-severity-critical"
           loading={analyticsQ.isLoading}
-          trend={analytics ? (analytics.incidents_this_month > 0 ? 8 : -12) : undefined}
+          trend={undefined}
         />
         <StatCard
           label={t('dashboard.this_month')}
@@ -109,7 +109,7 @@ export default function Dashboard() {
           icon={<Shield size={20} />}
           iconColor="text-severity-resolved"
           loading={analyticsQ.isLoading}
-          trend={analytics ? 4 : undefined}
+          trend={undefined}
         />
       </div>
 
