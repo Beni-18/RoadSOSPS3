@@ -1,15 +1,12 @@
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Pressable, KeyboardAvoidingView,
-  Platform, Alert, Animated, Easing,
+  Platform, Alert,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { api } from '../../src/services/api';
 import { useProfileStore } from '../../src/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { FirebaseRecaptchaVerifierModal } from 'expo-firebase-recaptcha';
-import { app, sendOTPWithFirebase, verifyOTPWithFirebase } from '../../src/lib/firebase';
-import type { ConfirmationResult } from 'firebase/auth';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -21,51 +18,38 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [devHint, setDevHint] = useState<string | null>(null);
 
-  const recaptchaVerifier = React.useRef(null);
-  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
-
   const handleSendOTP = async () => {
-    if (!phone.trim()) return Alert.alert('Error', 'Enter your phone number');
+    const trimmed = phone.trim();
+    if (!trimmed) return Alert.alert('Error', 'Enter your phone number');
     setLoading(true);
     try {
-      const result = await sendOTPWithFirebase(phone.trim(), recaptchaVerifier.current);
-      setConfirmationResult(result);
-      
-      // Trigger the backend to store bypass code
-      const backendResult = await api.auth.sendOTP(phone.trim()).catch(() => null);
-      
-      const devHintResult = backendResult as { otp_sent: boolean; expires_in: number; dev_hint?: string };
-      setDevHint(devHintResult?.dev_hint || null);
+      const result = await api.auth.sendOTP(trimmed) as any;
+      setDevHint(result?.dev_hint || null);
       setStep('otp');
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Could not send OTP.');
+      Alert.alert('Error', e.message || 'Could not send OTP. Check your connection.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleVerifyOTP = async () => {
-    if (!otp.trim()) return Alert.alert('Error', 'Enter the OTP');
-    if (!confirmationResult) return Alert.alert('Error', 'No OTP request found');
+    const trimmed = otp.trim();
+    if (!trimmed) return Alert.alert('Error', 'Enter the OTP');
     setLoading(true);
     try {
-      await verifyOTPWithFirebase(confirmationResult, otp.trim());
+      const result = await api.auth.verifyOTP(phone.trim(), trimmed);
 
-      // Authenticate with backend using bypass code
-      const result = await api.auth.verifyOTP(phone.trim(), '123456');
-
-      // Store tokens
       await AsyncStorage.setItem('access_token', result.access_token);
       await AsyncStorage.setItem('refresh_token', result.refresh_token);
 
-      // Update user store
       setUser({ id: result.user_id, phone: phone.trim(), name: undefined });
-
-      // Navigate to main app
       router.replace('/');
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Invalid OTP. Please try again.');
+      Alert.alert('Error', e.message || 'Invalid OTP. Try again.');
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -73,11 +57,6 @@ export default function LoginScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={styles.container}
     >
-      <FirebaseRecaptchaVerifierModal
-        ref={recaptchaVerifier}
-        firebaseConfig={app.options}
-        attemptInvisibleVerification={true}
-      />
       <View style={styles.content}>
         {/* Logo */}
         <View style={styles.logoSection}>
@@ -116,10 +95,13 @@ export default function LoginScreen() {
             <>
               <Text style={styles.label}>OTP sent to {phone}</Text>
 
-              {__DEV__ && devHint && (
+              {__DEV__ && (
                 <View style={styles.devHint}>
                   <Text style={styles.devHintText}>
-                    🔧 Dev mode OTP: <Text style={styles.devHintCode}>{devHint}</Text>
+                    🔧 Dev bypass code:{' '}
+                    <Text style={styles.devHintCode}>
+                      {devHint || '123456'}
+                    </Text>
                   </Text>
                 </View>
               )}
@@ -147,7 +129,7 @@ export default function LoginScreen() {
                 </Text>
               </Pressable>
 
-              <Pressable onPress={() => setStep('phone')}>
+              <Pressable onPress={() => { setStep('phone'); setOTP(''); }}>
                 <Text style={styles.backLink}>← Change phone number</Text>
               </Pressable>
             </>
@@ -180,8 +162,11 @@ const styles = StyleSheet.create({
   buttonDisabled: { backgroundColor: '#991B1B' },
   buttonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 18 },
   backLink: { color: '#60A5FA', textAlign: 'center', fontSize: 14, fontWeight: '600' },
-  devHint: { backgroundColor: '#1A0A00', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#92400E' },
+  devHint: {
+    backgroundColor: '#1A0A00', borderRadius: 10, padding: 12,
+    borderWidth: 1, borderColor: '#92400E',
+  },
   devHintText: { color: '#F59E0B', fontSize: 13 },
-  devHintCode: { fontWeight: '900', fontSize: 18, fontFamily: 'monospace' },
+  devHintCode: { fontWeight: '900', fontSize: 18 },
   footer: { color: '#334155', textAlign: 'center', fontSize: 12 },
 });

@@ -16,13 +16,15 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.database import engine, Base
 from app.routers import auth, sos, services, profile, bystander, hazards, incidents, telemetry, health, analytics
-import sentry_sdk
-
-sentry_sdk.init(
-    dsn=getattr(settings, "SENTRY_DSN", None),
-    traces_sample_rate=1.0,
-    environment=settings.ENVIRONMENT,
-)
+try:
+    import sentry_sdk
+    sentry_sdk.init(
+        dsn=getattr(settings, "SENTRY_DSN", None),
+        traces_sample_rate=1.0,
+        environment=settings.ENVIRONMENT,
+    )
+except ImportError:
+    pass
 
 log = structlog.get_logger()
 

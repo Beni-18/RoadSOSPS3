@@ -16,29 +16,42 @@ const SERVICE_COLORS: Record<string, string> = {
   fire: '#EA580C', towing: '#7C3AED', puncture: '#0891B2', fuel: '#16A34A',
 };
 
-/**
- * services.tsx — Full nearby emergency services list screen.
- * Referenced from home screen's "View All Services on Map →" link.
- */
 export default function ServicesScreen() {
   const { cachedServices, setCachedServices } = useServicesStore();
   const [loading, setLoading] = useState(false);
   const [locationError, setLocationError] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [filterType, setFilterType] = useState<string | null>(null);
+
+  const fetchServices = async () => {
+    setLoading(true);
+    setLocationError(false);
+    setApiError(null);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setLocationError(true);
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      try {
+        const r = await api.services.nearby(pos.coords.latitude, pos.coords.longitude);
+        setCachedServices(r.services ?? []);
+      } catch {
+        setApiError('Could not reach server.\nMake sure your phone is on the same WiFi as your computer.');
+      }
+    } catch {
+      setLocationError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (cachedServices.length > 0) return;
-
-    setLoading(true);
-    Location.getCurrentPositionAsync({}).then(pos => {
-      api.services.nearby(pos.coords.latitude, pos.coords.longitude)
-        .then(r => setCachedServices(r.services))
-        .catch(() => {})
-        .finally(() => setLoading(false));
-    }).catch(() => {
-      setLocationError(true);
-      setLoading(false);
-    });
+    fetchServices();
   }, []);
 
   const serviceTypes = [...new Set(cachedServices.map(s => s.type))];
@@ -80,19 +93,36 @@ export default function ServicesScreen() {
         </View>
       )}
 
-      {locationError && !loading && (
+      {!loading && locationError && (
         <View style={styles.center}>
-          <Text style={styles.errorIcon}>📡</Text>
-          <Text style={styles.errorText}>Could not get your location</Text>
-          <Text style={styles.errorSub}>Enable location permissions to see nearby services</Text>
+          <Text style={styles.errorIcon}>📍</Text>
+          <Text style={styles.errorText}>Location permission required</Text>
+          <Text style={styles.errorSub}>Enable location in phone Settings, then retry</Text>
+          <Pressable style={styles.retryBtn} onPress={fetchServices}>
+            <Text style={styles.retryText}>↺ Retry</Text>
+          </Pressable>
         </View>
       )}
 
-      {!loading && !locationError && filtered.length === 0 && (
+      {!loading && !locationError && apiError && (
+        <View style={styles.center}>
+          <Text style={styles.errorIcon}>📡</Text>
+          <Text style={styles.errorText}>Could not load services</Text>
+          <Text style={styles.errorSub}>{apiError}</Text>
+          <Pressable style={styles.retryBtn} onPress={fetchServices}>
+            <Text style={styles.retryText}>↺ Retry</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {!loading && !locationError && !apiError && filtered.length === 0 && cachedServices.length === 0 && (
         <View style={styles.center}>
           <Text style={styles.errorIcon}>🔍</Text>
-          <Text style={styles.errorText}>No services found</Text>
-          <Text style={styles.errorSub}>Try expanding your search radius in Settings</Text>
+          <Text style={styles.errorText}>No services found nearby</Text>
+          <Text style={styles.errorSub}>Try tapping Retry to search again</Text>
+          <Pressable style={styles.retryBtn} onPress={fetchServices}>
+            <Text style={styles.retryText}>↺ Retry</Text>
+          </Pressable>
         </View>
       )}
 
@@ -124,7 +154,7 @@ export default function ServicesScreen() {
         </Pressable>
       ))}
 
-      {/* Emergency numbers section */}
+      {/* Emergency numbers — always shown */}
       <View style={styles.emergencySection}>
         <Text style={styles.sectionTitle}>EMERGENCY NUMBERS</Text>
         {[
@@ -163,8 +193,13 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', padding: 40, gap: 8 },
   loadingText: { color: '#94A3B8', fontSize: 14, marginTop: 8 },
   errorIcon: { fontSize: 48 },
-  errorText: { color: '#94A3B8', fontSize: 16, fontWeight: '600' },
-  errorSub: { color: '#475569', fontSize: 13, textAlign: 'center' },
+  errorText: { color: '#F1F5F9', fontSize: 16, fontWeight: '600' },
+  errorSub: { color: '#475569', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  retryBtn: {
+    marginTop: 8, backgroundColor: '#1D4ED8', borderRadius: 12,
+    paddingHorizontal: 24, paddingVertical: 12,
+  },
+  retryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
   serviceCard: {
     backgroundColor: '#1E293B', borderRadius: 16, padding: 14,
     flexDirection: 'row', alignItems: 'center', gap: 12,

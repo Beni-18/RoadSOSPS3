@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from 'react';
 import {
   View, Text, StyleSheet, Pressable, Linking, ActivityIndicator, Platform,
 } from 'react-native';
-import MapView, { Marker, Callout, Region } from 'react-native-maps';
+import MapView, { Marker, Callout, Region, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
 import { useServicesStore } from '../../src/store';
 import { api } from '../../src/services/api';
 import * as Location from 'expo-location';
@@ -25,6 +25,9 @@ const DEFAULT_REGION: Region = {
   longitudeDelta: 10,
 };
 
+// CARTO Voyager tiles — free, no API key, no usage policy blocks
+const MAP_TILE_URL = 'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
+
 export default function MapScreen() {
   const mapRef = useRef<MapView>(null);
   const { cachedServices, setCachedServices } = useServicesStore();
@@ -33,6 +36,7 @@ export default function MapScreen() {
   const [error, setError] = useState<string | null>(null);
   const [location, setLocation] = useState<{ lat: number; lng: number } | null>(null);
   const [region, setRegion] = useState<Region>(DEFAULT_REGION);
+  const [servicesLoading, setServicesLoading] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -57,20 +61,36 @@ export default function MapScreen() {
         });
 
         if (cachedServices.length === 0) {
+          setServicesLoading(true);
           try {
             const r = await api.services.nearby(loc.lat, loc.lng);
             setCachedServices(r.services);
           } catch {
-            // Services fetch failed — will show map without markers
+            // Services fetch failed — map still shows, just no markers
+          } finally {
+            setServicesLoading(false);
           }
         }
       } catch {
-        setError('Could not determine your location.');
+        setError('Could not determine your location. Check location permissions.');
       } finally {
         setLoading(false);
       }
     })();
   }, []);
+
+  const handleRefreshServices = async () => {
+    if (!location || servicesLoading) return;
+    setServicesLoading(true);
+    try {
+      const r = await api.services.nearby(location.lat, location.lng);
+      setCachedServices(r.services);
+    } catch {
+      // silent
+    } finally {
+      setServicesLoading(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -90,10 +110,10 @@ export default function MapScreen() {
           <Pressable
             style={styles.fallbackButton}
             onPress={() => Linking.openURL(
-              `https://www.google.com/maps/search/emergency+services/@${location.lat},${location.lng},14z`
+              `https://www.openstreetmap.org/?mlat=${location.lat}&mlon=${location.lng}&zoom=14`
             )}
           >
-            <Text style={styles.fallbackButtonText}>🗺️ Open in Google Maps →</Text>
+            <Text style={styles.fallbackButtonText}>🗺️ Open in OpenStreetMap →</Text>
           </Pressable>
         )}
       </View>
@@ -105,13 +125,36 @@ export default function MapScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
+        provider={PROVIDER_DEFAULT}
+        mapType="none"
         region={region}
         onRegionChangeComplete={setRegion}
         showsUserLocation
         showsMyLocationButton
         showsCompass
-        mapType="standard"
+        rotateEnabled
+        zoomEnabled
+        scrollEnabled
       >
+        {/* CARTO Voyager tiles — free, no API key, no blocks */}
+        <UrlTile
+          urlTemplate={MAP_TILE_URL}
+          maximumZ={19}
+          flipY={false}
+          zIndex={-1}
+        />
+
+        {/* Your live location marker (blue dot from showsUserLocation) */}
+        {location && (
+          <Marker
+            coordinate={{ latitude: location.lat, longitude: location.lng }}
+            title="You are here"
+            pinColor="#3B82F6"
+            zIndex={10}
+          />
+        )}
+
+        {/* Nearby emergency services */}
         {cachedServices.map(service => (
           <Marker
             key={service.id}
@@ -135,7 +178,9 @@ export default function MapScreen() {
                   <Text style={styles.calloutETA}>~{service.eta_minutes} min ETA</Text>
                 )}
                 {service.phone && (
-                  <Text style={styles.calloutPhone}>📞 {service.phone}</Text>
+                  <Pressable onPress={() => Linking.openURL(`tel:${service.phone}`)}>
+                    <Text style={styles.calloutPhone}>📞 {service.phone} (tap to call)</Text>
+                  </Pressable>
                 )}
                 {service.address && (
                   <Text style={styles.calloutAddress}>{service.address}</Text>
@@ -146,24 +191,21 @@ export default function MapScreen() {
         ))}
       </MapView>
 
-      {/* Floating overlay controls */}
+      {/* Status overlay */}
       <View style={styles.overlay}>
         <Text style={styles.overlayTitle}>
-          {cachedServices.length} service{cachedServices.length !== 1 ? 's' : ''} nearby
+          {servicesLoading
+            ? '🔍 Finding services…'
+            : cachedServices.length > 0
+              ? `${cachedServices.length} service${cachedServices.length !== 1 ? 's' : ''} nearby`
+              : 'No services found nearby'}
         </Text>
+        {!servicesLoading && (
+          <Pressable onPress={handleRefreshServices} style={styles.refreshBtn}>
+            <Text style={styles.refreshText}>↺ Refresh</Text>
+          </Pressable>
+        )}
       </View>
-
-      {/* Fallback Google Maps button */}
-      {location && (
-        <Pressable
-          style={styles.googleMapsButton}
-          onPress={() => Linking.openURL(
-            `https://www.google.com/maps/search/emergency+services/@${location.lat},${location.lng},14z`
-          )}
-        >
-          <Text style={styles.googleMapsText}>🗺️ Open in Google Maps →</Text>
-        </Pressable>
-      )}
 
       {/* Emergency quick-dial bar */}
       <View style={styles.emergencyBar}>
@@ -201,32 +243,25 @@ const styles = StyleSheet.create({
   },
   fallbackButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
 
-  // Callout styles
-  callout: { minWidth: 180, padding: 8, gap: 2 },
+  // Callout
+  callout: { minWidth: 200, padding: 8, gap: 4 },
   calloutTitle: { fontWeight: '700', fontSize: 14, color: '#0F172A' },
   calloutType: { fontSize: 10, color: '#64748B', letterSpacing: 1 },
   calloutDistance: { fontSize: 12, color: '#059669', fontWeight: '600' },
   calloutETA: { fontSize: 12, color: '#D97706', fontWeight: '600' },
-  calloutPhone: { fontSize: 12, color: '#3B82F6' },
+  calloutPhone: { fontSize: 12, color: '#3B82F6', textDecorationLine: 'underline' },
   calloutAddress: { fontSize: 11, color: '#94A3B8', marginTop: 2 },
 
   // Overlay
   overlay: {
     position: 'absolute', top: Platform.OS === 'ios' ? 60 : 16,
     left: 16, right: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.85)', borderRadius: 14,
-    padding: 12, alignItems: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.9)', borderRadius: 14,
+    padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  overlayTitle: { color: '#F1F5F9', fontWeight: '700', fontSize: 14 },
-
-  // Google Maps button
-  googleMapsButton: {
-    position: 'absolute', bottom: 100,
-    left: 16, right: 16,
-    backgroundColor: '#1D4ED8', borderRadius: 14,
-    padding: 14, alignItems: 'center',
-  },
-  googleMapsText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  overlayTitle: { color: '#F1F5F9', fontWeight: '700', fontSize: 14, flex: 1 },
+  refreshBtn: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#1E3A5F', borderRadius: 8 },
+  refreshText: { color: '#60A5FA', fontWeight: '700', fontSize: 13 },
 
   // Emergency bar
   emergencyBar: {

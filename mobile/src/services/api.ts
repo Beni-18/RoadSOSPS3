@@ -243,13 +243,86 @@ const sos = {
     request<{ synced: number; failed: number }>('POST', '/sos/sync', { packets }),
 };
 
+// ─── NOMINATIM FALLBACK (OSM search API — works without API key) ───────────────
+// Used when backend is unreachable (phone on mobile data, no WiFi to laptop)
+// Nominatim: https://nominatim.org — free, requires User-Agent header only
+const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
+const NOMINATIM_UA  = 'RoadSOS-Emergency-App/1.0';
+
+const AMENITY_TO_TYPE: Record<string, string> = {
+  hospital: 'hospital',
+  clinic: 'hospital',
+  doctors: 'hospital',
+  police: 'police',
+  fire_station: 'fire',
+  ambulance_station: 'ambulance',
+  pharmacy: 'pharmacy',
+};
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number) {
+  const R = 6371;
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat/2)**2
+    + Math.cos(lat1 * Math.PI/180) * Math.cos(lat2 * Math.PI/180) * Math.sin(dLng/2)**2;
+  return R * 2 * Math.asin(Math.sqrt(a));
+}
+
+async function fetchNearbyFromNominatim(lat: number, lng: number, radiusKm = 15): Promise<any[]> {
+  const amenities = ['hospital', 'clinic', 'police', 'fire_station', 'pharmacy'];
+  const delta = radiusKm / 111; // degrees
+  const viewbox = `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`;
+
+  const allResults: any[] = [];
+
+  await Promise.all(amenities.map(async (amenity) => {
+    try {
+      const url = `${NOMINATIM_URL}?amenity=${amenity}&lat=${lat}&lon=${lng}`
+        + `&format=json&limit=5&bounded=1&viewbox=${viewbox}`;
+      const resp = await fetch(url, {
+        headers: { 'User-Agent': NOMINATIM_UA, 'Accept': 'application/json' },
+      });
+      if (!resp.ok) return;
+      const data: any[] = await resp.json();
+      data.forEach((place: any) => {
+        const placeLat = parseFloat(place.lat);
+        const placeLng = parseFloat(place.lon);
+        const distKm = haversineKm(lat, lng, placeLat, placeLng);
+        allResults.push({
+          id: `nom-${place.osm_type}${place.osm_id}`,
+          name: place.name || place.display_name?.split(',')[0] || amenity,
+          type: AMENITY_TO_TYPE[amenity] || 'other',
+          lat: placeLat,
+          lng: placeLng,
+          phone: null,
+          address: place.display_name?.split(',').slice(1, 3).join(',').trim() || null,
+          distance_km: Math.round(distKm * 10) / 10,
+          eta_minutes: Math.max(1, Math.round(distKm / 30 * 60)),
+          verified: false,
+        });
+      });
+    } catch { /* skip this amenity type on error */ }
+  }));
+
+  return allResults
+    .sort((a, b) => a.distance_km - b.distance_km)
+    .slice(0, 12);
+}
+
 // ─── SERVICES ─────────────────────────────────────────────────────────────────
 const services = {
-  nearby: (lat: number, lng: number, severity = 'critical', radiusKm = 25) =>
-    request<{ services: any[]; total: number; cached: boolean }>(
-      'GET',
-      `/services/nearby?lat=${lat}&lng=${lng}&severity=${severity}&radius_km=${radiusKm}`,
-    ),
+  nearby: async (lat: number, lng: number, severity = 'critical', radiusKm = 25) => {
+    try {
+      return await request<{ services: any[]; total: number; cached: boolean }>(
+        'GET',
+        `/services/nearby?lat=${lat}&lng=${lng}&severity=${severity}&radius_km=${radiusKm}`,
+      );
+    } catch {
+      // Backend unreachable — query Nominatim (OSM) directly from device
+      const svcs = await fetchNearbyFromNominatim(lat, lng, Math.min(radiusKm, 15));
+      return { services: svcs, total: svcs.length, cached: false };
+    }
+  },
 
   cache: (lat: number, lng: number, radiusKm = 100) =>
     request<{ services: any[]; total: number; cache_valid_until: string }>(
