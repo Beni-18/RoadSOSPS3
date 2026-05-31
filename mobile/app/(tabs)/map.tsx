@@ -3,14 +3,25 @@ import {
   View, Text, StyleSheet, Pressable, Linking, ActivityIndicator, Platform,
 } from 'react-native';
 import MapView, { Marker, Callout, Region, UrlTile, PROVIDER_DEFAULT } from 'react-native-maps';
+import { Ionicons } from '@expo/vector-icons';
 import { useServicesStore } from '../../src/store';
 import { api } from '../../src/services/api';
 import * as Location from 'expo-location';
+import { C } from '../../src/theme';
 
-const SERVICE_ICONS: Record<string, string> = {
-  hospital: '🏥', police: '🚔', ambulance: '🚑', fire: '🚒',
-  towing: '🚜', puncture: '🔧', fuel: '⛽', other: '📍',
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+
+const SERVICE_ICONS: Record<string, IoniconsName> = {
+  hospital: 'medkit', police: 'shield', ambulance: 'medkit',
+  fire: 'flame', towing: 'car', puncture: 'construct', fuel: 'flash', other: 'location',
 };
+
+const DIAL_ITEMS = [
+  { label: '108', icon: 'medkit' as IoniconsName, number: '108' },
+  { label: '100', icon: 'shield' as IoniconsName, number: '100' },
+  { label: '101', icon: 'flame' as IoniconsName, number: '101' },
+  { label: '112', icon: 'alert-circle' as IoniconsName, number: '112' },
+];
 
 const MARKER_COLORS: Record<string, string> = {
   hospital: '#EF4444', police: '#3B82F6', ambulance: '#F97316',
@@ -104,7 +115,7 @@ export default function MapScreen() {
   if (error) {
     return (
       <View style={styles.center}>
-        <Text style={styles.errorIcon}>📡</Text>
+        <Ionicons name="cloud-offline-outline" size={48} color={C.textDim} />
         <Text style={styles.errorText}>{error}</Text>
         {location && (
           <Pressable
@@ -113,7 +124,8 @@ export default function MapScreen() {
               `https://www.openstreetmap.org/?mlat=${location.lat}&mlon=${location.lng}&zoom=14`
             )}
           >
-            <Text style={styles.fallbackButtonText}>🗺️ Open in OpenStreetMap →</Text>
+            <Ionicons name="map" size={16} color="#FFFFFF" />
+            <Text style={styles.fallbackButtonText}>Open in OpenStreetMap</Text>
           </Pressable>
         )}
       </View>
@@ -165,9 +177,7 @@ export default function MapScreen() {
           >
             <Callout tooltip={false}>
               <View style={styles.callout}>
-                <Text style={styles.calloutTitle}>
-                  {SERVICE_ICONS[service.type] || '📍'} {service.name}
-                </Text>
+                <Text style={styles.calloutTitle}>{service.name}</Text>
                 <Text style={styles.calloutType}>{service.type?.toUpperCase()}</Text>
                 {service.distance_km != null && (
                   <Text style={styles.calloutDistance}>
@@ -179,7 +189,7 @@ export default function MapScreen() {
                 )}
                 {service.phone && (
                   <Pressable onPress={() => Linking.openURL(`tel:${service.phone}`)}>
-                    <Text style={styles.calloutPhone}>📞 {service.phone} (tap to call)</Text>
+                    <Text style={styles.calloutPhone}>{service.phone} (tap to call)</Text>
                   </Pressable>
                 )}
                 {service.address && (
@@ -195,31 +205,28 @@ export default function MapScreen() {
       <View style={styles.overlay}>
         <Text style={styles.overlayTitle}>
           {servicesLoading
-            ? '🔍 Finding services…'
+            ? 'Finding services...'
             : cachedServices.length > 0
               ? `${cachedServices.length} service${cachedServices.length !== 1 ? 's' : ''} nearby`
               : 'No services found nearby'}
         </Text>
         {!servicesLoading && (
           <Pressable onPress={handleRefreshServices} style={styles.refreshBtn}>
-            <Text style={styles.refreshText}>↺ Refresh</Text>
+            <Ionicons name="refresh" size={14} color={C.red} />
+            <Text style={styles.refreshText}>Refresh</Text>
           </Pressable>
         )}
       </View>
 
       {/* Emergency quick-dial bar */}
       <View style={styles.emergencyBar}>
-        {[
-          { label: '🚑 108', number: '108' },
-          { label: '🚔 100', number: '100' },
-          { label: '🚒 101', number: '101' },
-          { label: '🆘 112', number: '112' },
-        ].map(e => (
+        {DIAL_ITEMS.map(e => (
           <Pressable
             key={e.number}
             style={styles.emergencyChip}
             onPress={() => Linking.openURL(`tel:${e.number}`)}
           >
+            <Ionicons name={e.icon} size={16} color={C.red} />
             <Text style={styles.emergencyChipText}>{e.label}</Text>
           </Pressable>
         ))}
@@ -229,39 +236,44 @@ export default function MapScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
+  container: { flex: 1, backgroundColor: C.bg },
   map: { flex: 1 },
   center: {
-    flex: 1, backgroundColor: '#0F172A',
+    flex: 1, backgroundColor: C.bg,
     alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12,
   },
-  loadingText: { color: '#94A3B8', fontSize: 15, marginTop: 8 },
+  loadingText: { color: C.textSub, fontSize: 15, marginTop: 8 },
   errorIcon: { fontSize: 48 },
-  errorText: { color: '#94A3B8', fontSize: 15, textAlign: 'center', lineHeight: 22 },
+  errorText: { color: C.textSub, fontSize: 15, textAlign: 'center', lineHeight: 22 },
   fallbackButton: {
-    backgroundColor: '#1D4ED8', borderRadius: 14, paddingHorizontal: 20, paddingVertical: 14, marginTop: 8,
+    backgroundColor: C.red, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 14, marginTop: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 8,
   },
   fallbackButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
 
   // Callout
   callout: { minWidth: 200, padding: 8, gap: 4 },
-  calloutTitle: { fontWeight: '700', fontSize: 14, color: '#0F172A' },
-  calloutType: { fontSize: 10, color: '#64748B', letterSpacing: 1 },
-  calloutDistance: { fontSize: 12, color: '#059669', fontWeight: '600' },
-  calloutETA: { fontSize: 12, color: '#D97706', fontWeight: '600' },
-  calloutPhone: { fontSize: 12, color: '#3B82F6', textDecorationLine: 'underline' },
-  calloutAddress: { fontSize: 11, color: '#94A3B8', marginTop: 2 },
+  calloutTitle: { fontWeight: '700', fontSize: 14, color: C.bg },
+  calloutType: { fontSize: 10, color: C.textDim, letterSpacing: 1 },
+  calloutDistance: { fontSize: 12, color: C.green, fontWeight: '600' },
+  calloutETA: { fontSize: 12, color: '#F59E0B', fontWeight: '600' },
+  calloutPhone: { fontSize: 12, color: C.red, textDecorationLine: 'underline' },
+  calloutAddress: { fontSize: 11, color: C.textSub, marginTop: 2 },
 
   // Overlay
   overlay: {
     position: 'absolute', top: Platform.OS === 'ios' ? 60 : 16,
     left: 16, right: 16,
-    backgroundColor: 'rgba(15, 23, 42, 0.9)', borderRadius: 14,
+    backgroundColor: 'rgba(10,10,10,0.92)', borderRadius: 14,
     padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderWidth: 1, borderColor: C.border,
   },
-  overlayTitle: { color: '#F1F5F9', fontWeight: '700', fontSize: 14, flex: 1 },
-  refreshBtn: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#1E3A5F', borderRadius: 8 },
-  refreshText: { color: '#60A5FA', fontWeight: '700', fontSize: 13 },
+  overlayTitle: { color: C.text, fontWeight: '700', fontSize: 14, flex: 1 },
+  refreshBtn: {
+    paddingHorizontal: 10, paddingVertical: 4, backgroundColor: C.surface2, borderRadius: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+  },
+  refreshText: { color: C.red, fontWeight: '700', fontSize: 13 },
 
   // Emergency bar
   emergencyBar: {
@@ -270,9 +282,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row', gap: 8, justifyContent: 'space-between',
   },
   emergencyChip: {
-    flex: 1, backgroundColor: 'rgba(30, 41, 59, 0.92)',
-    borderRadius: 12, padding: 10, alignItems: 'center',
-    borderWidth: 1, borderColor: '#334155',
+    flex: 1, backgroundColor: 'rgba(10,10,10,0.92)',
+    borderRadius: 12, padding: 10, alignItems: 'center', gap: 4,
+    borderWidth: 1, borderColor: C.border,
   },
-  emergencyChipText: { color: '#F1F5F9', fontWeight: '700', fontSize: 13 },
+  emergencyChipText: { color: C.text, fontWeight: '800', fontSize: 14 },
 });

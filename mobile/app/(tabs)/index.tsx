@@ -1,34 +1,38 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useCallback } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ScrollView,
-  Alert,
-  Linking,
-  AppState,
+  View, Text, StyleSheet, Pressable, ScrollView,
+  Alert, Linking, AppState,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCrashStore, useSOSStore, useProfileStore, useServicesStore } from '../../src/store';
 import { startCrashMonitoring, stopCrashMonitoring } from '../../src/services/SensorPipeline';
 import { OfflineQueue } from '../../src/services/DispatchEngine';
-import { api } from '../../src/services/api';
+import { C } from '../../src/theme';
+
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+
+const SERVICE_ICONS: Record<string, IoniconsName> = {
+  hospital: 'medkit', police: 'shield', ambulance: 'medkit',
+  fire: 'flame', pharmacy: 'medical', other: 'location',
+};
+
+const DIAL_ITEMS = [
+  { label: '108', sublabel: 'Ambulance', icon: 'medkit' as IoniconsName, num: '108' },
+  { label: '100', sublabel: 'Police', icon: 'shield' as IoniconsName, num: '100' },
+  { label: '101', sublabel: 'Fire', icon: 'flame' as IoniconsName, num: '101' },
+  { label: '112', sublabel: 'Emergency', icon: 'alert-circle' as IoniconsName, num: '112' },
+];
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { isMonitoring, countdownActive, severity, currentScore } = useCrashStore();
-  const { activeIncident, offlineQueueCount } = useSOSStore();
-  const { user, emergencyContacts, medicalProfile } = useProfileStore();
-  // HIGH-12: isOnline is in useServicesStore, NOT useSOSStore
+  const { isMonitoring, countdownActive, currentScore } = useCrashStore();
+  const { offlineQueueCount } = useSOSStore();
+  const { emergencyContacts, medicalProfile } = useProfileStore();
   const { cachedServices, isOnline } = useServicesStore();
-
-  const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [nearbyServices, setNearbyServices] = useState<any[]>([]);
   const appState = useRef(AppState.currentState);
 
-  // Navigate to countdown when crash detected
   useEffect(() => {
     if (countdownActive) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -36,21 +40,13 @@ export default function HomeScreen() {
     }
   }, [countdownActive]);
 
-  // Navigate to confirmed if active incident exists
-  useEffect(() => {
-    if (activeIncident && activeIncident.status === 'active') {
-      // Already showing confirmed screen via router
-    }
-  }, [activeIncident]);
-
-  // Start monitoring on mount
   useEffect(() => {
     if (!isMonitoring) {
       startCrashMonitoring().then((started) => {
         if (!started) {
           Alert.alert(
             'Permissions Required',
-            'RoadSOS needs location and sensor access to detect crashes. Please enable in Settings.',
+            'RoadSOS needs location and sensor access to detect crashes.',
             [
               { text: 'Open Settings', onPress: () => Linking.openSettings() },
               { text: 'Later' },
@@ -59,18 +55,11 @@ export default function HomeScreen() {
         }
       });
     }
-
-    // Check offline queue on mount
     OfflineQueue.getQueueCount().then(count => {
       useSOSStore.getState().setOfflineQueueCount(count);
     });
-
-    return () => {
-      // Keep monitoring in background — don't stop on unmount
-    };
   }, []);
 
-  // Sync offline queue when app comes to foreground
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active' && appState.current !== 'active') {
@@ -83,7 +72,6 @@ export default function HomeScreen() {
 
   const handleManualSOS = useCallback(() => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-
     if (emergencyContacts.length === 0) {
       Alert.alert(
         'No Emergency Contacts',
@@ -95,169 +83,161 @@ export default function HomeScreen() {
       );
       return;
     }
-
-    // Trigger with manual SOS at maximum severity
     useCrashStore.getState().onCrashDetected(0.95);
   }, [emergencyContacts]);
 
   const isSetupComplete = emergencyContacts.length > 0 && medicalProfile?.blood_group;
-  const onlineIndicator = isOnline ? '🟢' : '🔴';
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
 
       {/* Offline Queue Banner */}
       {offlineQueueCount > 0 && (
-        <Pressable
-          style={styles.queueBanner}
-          onPress={() => OfflineQueue.processQueue()}
-        >
+        <Pressable style={styles.queueBanner} onPress={() => OfflineQueue.processQueue()}>
+          <Ionicons name="time" size={16} color={C.text} />
           <Text style={styles.queueBannerText}>
-            ⏳ {offlineQueueCount} SOS pending sync — tap to retry
+            {offlineQueueCount} SOS pending sync — tap to retry
           </Text>
         </Pressable>
       )}
 
       {/* Setup Warning */}
       {!isSetupComplete && (
-        <Pressable
-          style={styles.warningCard}
-          onPress={() => router.push('/profile')}
-        >
-          <Text style={styles.warningIcon}>⚠️</Text>
-          <View style={styles.warningContent}>
-            <Text style={styles.warningTitle}>Complete Setup</Text>
-            <Text style={styles.warningText}>
-              Add contacts + blood group for full emergency response
-            </Text>
-          </View>
-          <Text style={styles.warningArrow}>›</Text>
+        <Pressable style={styles.warningCard} onPress={() => router.push('/profile')}>
+          <Ionicons name="warning" size={16} color={C.red} style={{ marginRight: 8 }} />
+          <Text style={styles.warningText}>
+            Add contacts + blood group for full emergency response
+          </Text>
+          <Ionicons name="chevron-forward" size={20} color={C.red} />
         </Pressable>
       )}
 
-      {/* Monitoring Status Card */}
-      <View style={[styles.statusCard, isMonitoring ? styles.statusCardActive : styles.statusCardInactive]}>
-        <View style={styles.statusHeader}>
-          <Text style={styles.statusIcon}>{isMonitoring ? '🛡️' : '⏸️'}</Text>
-          <View>
-            <Text style={styles.statusTitle}>
-              {isMonitoring ? 'Monitoring Active' : 'Monitoring Paused'}
-            </Text>
-            <Text style={styles.statusSub}>
-              {isMonitoring
-                ? 'Crash detection running • 50Hz sensors'
-                : 'Tap to enable crash detection'}
-            </Text>
-          </View>
+      {/* Status Bar */}
+      <View style={styles.statusRow}>
+        <View style={styles.statusPill}>
           <View style={[styles.statusDot, isMonitoring && styles.statusDotActive]} />
+          <Text style={styles.statusText}>{isMonitoring ? 'Monitoring' : 'Paused'}</Text>
         </View>
-
-        {/* Score bar */}
+        <View style={styles.statusPill}>
+          <View style={[styles.statusDot, isOnline && styles.statusDotActive]} />
+          <Text style={styles.statusText}>{isOnline ? 'Online' : 'Offline'}</Text>
+        </View>
         {isMonitoring && (
-          <View style={styles.scoreBar}>
-            <Text style={styles.scoreLabel}>Impact Score</Text>
+          <View style={styles.scorePill}>
+            <Text style={styles.scoreText}>Impact {(currentScore * 100).toFixed(0)}%</Text>
             <View style={styles.scoreTrack}>
               <View style={[styles.scoreFill, {
                 width: `${Math.min(currentScore * 100, 100)}%`,
-                backgroundColor: currentScore > 0.6 ? '#EF4444' : currentScore > 0.3 ? '#F59E0B' : '#22C55E',
+                backgroundColor: currentScore > 0.6 ? C.red : currentScore > 0.3 ? '#F59E0B' : C.green,
               }]} />
             </View>
-            <Text style={styles.scoreValue}>{(currentScore * 100).toFixed(0)}%</Text>
           </View>
         )}
-
-        <Pressable
-          style={[styles.toggleButton, isMonitoring && styles.toggleButtonActive]}
-          onPress={() => isMonitoring ? stopCrashMonitoring() : startCrashMonitoring()}
-        >
-          <Text style={styles.toggleButtonText}>
-            {isMonitoring ? 'Pause Monitoring' : 'Start Monitoring'}
-          </Text>
-        </Pressable>
       </View>
 
-      {/* MANUAL SOS BUTTON — the hero element */}
+      {/* ── HERO SOS BUTTON ── */}
       <Pressable
         style={({ pressed }) => [styles.sosButton, pressed && styles.sosButtonPressed]}
         onPress={handleManualSOS}
-        onLongPress={handleManualSOS}
         accessibilityLabel="Trigger emergency SOS"
         accessibilityRole="button"
       >
-        <Text style={styles.sosIcon}>🆘</Text>
+        <Ionicons name="alert-circle" size={52} color="#FFFFFF" />
         <Text style={styles.sosTitle}>EMERGENCY SOS</Text>
         <Text style={styles.sosSub}>Tap to trigger emergency dispatch</Text>
       </Pressable>
 
-      {/* Quick Info Row */}
-      <View style={styles.infoRow}>
-        <View style={styles.infoCell}>
-          <Text style={styles.infoCellValue}>
-            {emergencyContacts.length}
-          </Text>
-          <Text style={styles.infoCellLabel}>Contacts</Text>
+      {/* Quick Stats */}
+      <View style={styles.statsRow}>
+        <Pressable style={styles.statCell} onPress={() => router.push('/profile/contacts')}>
+          <Text style={styles.statValue}>{emergencyContacts.length}</Text>
+          <Text style={styles.statLabel}>Contacts</Text>
+        </Pressable>
+        <View style={styles.statDivider} />
+        <View style={styles.statCell}>
+          <Text style={styles.statValue}>{medicalProfile?.blood_group || '—'}</Text>
+          <Text style={styles.statLabel}>Blood Group</Text>
         </View>
-        <View style={styles.infoCell}>
-          <Text style={styles.infoCellValue}>
-            {medicalProfile?.blood_group || '—'}
+        <View style={styles.statDivider} />
+        <Pressable
+          style={styles.statCell}
+          onPress={() => isMonitoring ? stopCrashMonitoring() : startCrashMonitoring()}
+        >
+          <Text style={[styles.statValue, { color: isMonitoring ? C.green : C.textSub }]}>
+            {isMonitoring ? 'ON' : 'OFF'}
           </Text>
-          <Text style={styles.infoCellLabel}>Blood Group</Text>
-        </View>
-        <View style={styles.infoCell}>
-          <Text style={styles.infoCellValue}>
-            {onlineIndicator}
-          </Text>
-          <Text style={styles.infoCellLabel}>
-            {isOnline ? 'Online' : 'Offline'}
-          </Text>
-        </View>
+          <Text style={styles.statLabel}>Detector</Text>
+        </Pressable>
       </View>
 
       {/* Nearby Services */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Nearby Emergency Services</Text>
-        {cachedServices.slice(0, 3).map(service => (
-          <Pressable
-            key={service.id}
-            style={styles.serviceCard}
-            onPress={() => service.phone && Linking.openURL(`tel:${service.phone}`)}
-          >
-            <Text style={styles.serviceIcon}>
-              {service.type === 'hospital' ? '🏥' :
-               service.type === 'police' ? '🚔' : '🚑'}
-            </Text>
-            <View style={styles.serviceInfo}>
-              <Text style={styles.serviceName}>{service.name}</Text>
-              <Text style={styles.serviceDistance}>
-                {service.eta_minutes
-                  ? `~${service.eta_minutes} min`
-                  : service.distance_km
-                    ? `${service.distance_km.toFixed(1)} km`
-                    : 'Distance unknown'}
-              </Text>
-            </View>
-            {service.phone && (
-              <Text style={styles.servicePhone}>📞</Text>
-            )}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>NEARBY SERVICES</Text>
+          <Pressable onPress={() => router.push('/services')} style={styles.sectionLinkRow}>
+            <Text style={styles.sectionLink}>See all</Text>
+            <Ionicons name="chevron-forward" size={14} color={C.red} />
           </Pressable>
-        ))}
-        {cachedServices.length === 0 && (
-          <Pressable
-            style={styles.fetchServicesButton}
-            onPress={() => router.push('/services')}
-          >
-            <Text style={styles.fetchServicesText}>Load Nearby Services →</Text>
+        </View>
+
+        {cachedServices.length === 0 ? (
+          <Pressable style={styles.loadServicesCard} onPress={() => router.push('/services')}>
+            <Text style={styles.loadServicesText}>Find nearby hospitals, police & more</Text>
+            <Ionicons name="chevron-forward" size={16} color={C.textSub} />
           </Pressable>
+        ) : (
+          cachedServices.slice(0, 3).map(service => (
+            <Pressable
+              key={service.id}
+              style={styles.serviceRow}
+              onPress={() => service.phone && Linking.openURL(`tel:${service.phone}`)}
+            >
+              <Ionicons
+                name={SERVICE_ICONS[service.type] || 'location'}
+                size={22}
+                color={C.red}
+              />
+              <View style={styles.serviceInfo}>
+                <Text style={styles.serviceName} numberOfLines={1}>{service.name}</Text>
+                <Text style={styles.serviceDist}>
+                  {service.eta_minutes
+                    ? `~${service.eta_minutes} min away`
+                    : service.distance_km
+                      ? `${service.distance_km.toFixed(1)} km`
+                      : ''}
+                </Text>
+              </View>
+              {service.phone && <Ionicons name="call" size={18} color={C.textSub} />}
+            </Pressable>
+          ))
         )}
-        <Pressable onPress={() => router.push('/services')} style={styles.viewAllLink}>
-          <Text style={styles.viewAllLinkText}>View All Services on Map →</Text>
-        </Pressable>
       </View>
 
-      {/* Demo Score Simulator (dev tool) */}
+      {/* Emergency Quick Dial */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>EMERGENCY DIAL</Text>
+        <View style={styles.dialRow}>
+          {DIAL_ITEMS.map(e => (
+            <Pressable
+              key={e.num}
+              style={styles.dialChip}
+              onPress={() => Linking.openURL(`tel:${e.num}`)}
+            >
+              <Ionicons name={e.icon} size={18} color={C.red} />
+              <Text style={styles.dialNumber}>{e.label}</Text>
+              <Text style={styles.dialLabel}>{e.sublabel}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </View>
+
+      {/* Dev Panel */}
       {__DEV__ && (
         <View style={styles.devCard}>
-          <Text style={styles.devTitle}>🔧 Dev: Simulate Crash</Text>
+          <View style={styles.devTitleRow}>
+            <Ionicons name="construct" size={14} color={C.textSub} />
+            <Text style={styles.devTitle}>Simulate Crash</Text>
+          </View>
           <View style={styles.devButtons}>
             {[0.4, 0.7, 0.9].map(score => (
               <Pressable
@@ -276,74 +256,111 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
-  content: { padding: 16, gap: 12, paddingBottom: 100 },
+  container: { flex: 1, backgroundColor: C.bg },
+  content: { padding: 16, gap: 14, paddingBottom: 100 },
+
   queueBanner: {
-    backgroundColor: '#7C3AED', borderRadius: 12, padding: 12, alignItems: 'center',
+    backgroundColor: C.redDim, borderRadius: 10, padding: 12,
+    borderWidth: 1, borderColor: C.red, flexDirection: 'row', alignItems: 'center', gap: 8,
   },
-  queueBannerText: { color: '#E9D5FF', fontWeight: '600', fontSize: 13 },
+  queueBannerText: { color: C.text, fontWeight: '600', fontSize: 13, flex: 1 },
+
   warningCard: {
-    backgroundColor: '#1C1917', borderRadius: 16, padding: 14,
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    borderWidth: 1, borderColor: '#F59E0B',
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: C.surface, borderRadius: 12, padding: 14,
+    borderWidth: 1, borderColor: 'rgba(229,57,53,0.3)',
   },
-  warningIcon: { fontSize: 24 },
-  warningContent: { flex: 1 },
-  warningTitle: { color: '#FCD34D', fontWeight: '700', fontSize: 14 },
-  warningText: { color: '#92400E', fontSize: 12, marginTop: 2 },
-  warningArrow: { color: '#F59E0B', fontSize: 20, fontWeight: '700' },
-  statusCard: { borderRadius: 20, padding: 20, gap: 12 },
-  statusCardActive: { backgroundColor: '#0F2A1F' },
-  statusCardInactive: { backgroundColor: '#1E1E1E' },
-  statusHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  statusIcon: { fontSize: 32 },
-  statusTitle: { color: '#F1F5F9', fontWeight: '700', fontSize: 16 },
-  statusSub: { color: '#64748B', fontSize: 12, marginTop: 2 },
-  statusDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#374151', marginLeft: 'auto' },
-  statusDotActive: { backgroundColor: '#22C55E' },
-  scoreBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  scoreLabel: { color: '#64748B', fontSize: 12, width: 80 },
-  scoreTrack: { flex: 1, height: 6, backgroundColor: '#1E293B', borderRadius: 3, overflow: 'hidden' },
-  scoreFill: { height: '100%', borderRadius: 3 },
-  scoreValue: { color: '#94A3B8', fontSize: 12, width: 30 },
-  toggleButton: { backgroundColor: '#1E293B', borderRadius: 12, padding: 12, alignItems: 'center' },
-  toggleButtonActive: { backgroundColor: '#164E2A' },
-  toggleButtonText: { color: '#94A3B8', fontWeight: '600', fontSize: 14 },
+  warningText: { flex: 1, color: C.textSub, fontSize: 13 },
+
+  // Status row
+  statusRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  statusPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    backgroundColor: C.surface, borderRadius: 20,
+    paddingHorizontal: 12, paddingVertical: 6,
+    borderWidth: 1, borderColor: C.border,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.textDim },
+  statusDotActive: { backgroundColor: C.green },
+  statusText: { color: C.textSub, fontSize: 12, fontWeight: '600' },
+  scorePill: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+    backgroundColor: C.surface, borderRadius: 20,
+    paddingHorizontal: 12, paddingVertical: 6,
+    borderWidth: 1, borderColor: C.border,
+  },
+  scoreText: { color: C.textSub, fontSize: 12, fontWeight: '600' },
+  scoreTrack: { flex: 1, height: 4, backgroundColor: C.surface2, borderRadius: 2, overflow: 'hidden' },
+  scoreFill: { height: '100%', borderRadius: 2 },
+
+  // SOS Button
   sosButton: {
-    backgroundColor: '#DC2626', borderRadius: 24, padding: 28,
-    alignItems: 'center', gap: 4,
-    shadowColor: '#DC2626', shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5, shadowRadius: 16, elevation: 12,
+    backgroundColor: C.sosBg,
+    borderRadius: 24, paddingVertical: 36, paddingHorizontal: 24,
+    alignItems: 'center', gap: 6,
+    shadowColor: C.sosGlow,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6, shadowRadius: 24, elevation: 16,
   },
-  sosButtonPressed: { backgroundColor: '#991B1B', transform: [{ scale: 0.97 }] },
-  sosIcon: { fontSize: 40 },
-  sosTitle: { color: '#FFFFFF', fontWeight: '900', fontSize: 24, letterSpacing: 1 },
-  sosSub: { color: '#FCA5A5', fontSize: 13 },
-  infoRow: { flexDirection: 'row', gap: 12 },
-  infoCell: {
-    flex: 1, backgroundColor: '#1E293B', borderRadius: 16, padding: 16,
-    alignItems: 'center', gap: 4,
+  sosButtonPressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
+  sosTitle: { color: '#FFFFFF', fontWeight: '900', fontSize: 26, letterSpacing: 2 },
+  sosSub: { color: 'rgba(255,255,255,0.7)', fontSize: 13 },
+
+  // Stats
+  statsRow: {
+    flexDirection: 'row', backgroundColor: C.surface,
+    borderRadius: 16, borderWidth: 1, borderColor: C.border, overflow: 'hidden',
   },
-  infoCellValue: { color: '#F1F5F9', fontWeight: '800', fontSize: 22 },
-  infoCellLabel: { color: '#64748B', fontSize: 11, letterSpacing: 0.5 },
+  statCell: { flex: 1, alignItems: 'center', paddingVertical: 18, gap: 4 },
+  statDivider: { width: 1, backgroundColor: C.border },
+  statValue: { color: C.text, fontWeight: '800', fontSize: 20 },
+  statLabel: { color: C.textDim, fontSize: 10, fontWeight: '600', letterSpacing: 0.5 },
+
+  // Section
   section: { gap: 8 },
-  sectionTitle: { color: '#94A3B8', fontSize: 13, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
-  serviceCard: {
-    backgroundColor: '#1E293B', borderRadius: 14, padding: 14,
-    flexDirection: 'row', alignItems: 'center', gap: 12,
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionTitle: { color: C.textDim, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  sectionLinkRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  sectionLink: { color: C.red, fontSize: 12, fontWeight: '600' },
+
+  loadServicesCard: {
+    backgroundColor: C.surface, borderRadius: 14, padding: 16,
+    borderWidth: 1, borderColor: C.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
   },
-  serviceIcon: { fontSize: 24 },
+  loadServicesText: { color: C.textSub, fontSize: 14 },
+
+  serviceRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: C.surface, borderRadius: 14, padding: 14,
+    borderWidth: 1, borderColor: C.border,
+  },
   serviceInfo: { flex: 1 },
-  serviceName: { color: '#F1F5F9', fontWeight: '600', fontSize: 15 },
-  serviceDistance: { color: '#4ADE80', fontSize: 13, marginTop: 2 },
-  servicePhone: { fontSize: 20 },
-  fetchServicesButton: { backgroundColor: '#1D4ED8', borderRadius: 12, padding: 14, alignItems: 'center' },
-  fetchServicesText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
-  viewAllLink: { alignItems: 'center', padding: 8 },
-  viewAllLinkText: { color: '#60A5FA', fontSize: 13 },
-  devCard: { backgroundColor: '#1A0A00', borderRadius: 12, padding: 14, borderWidth: 1, borderColor: '#92400E' },
-  devTitle: { color: '#F59E0B', fontWeight: '700', fontSize: 13, marginBottom: 8 },
+  serviceName: { color: C.text, fontWeight: '600', fontSize: 14 },
+  serviceDist: { color: C.textDim, fontSize: 12, marginTop: 2 },
+
+  // Dial
+  dialRow: { flexDirection: 'row', gap: 8 },
+  dialChip: {
+    flex: 1, backgroundColor: C.surface, borderRadius: 12,
+    paddingVertical: 12, alignItems: 'center', gap: 4,
+    borderWidth: 1, borderColor: C.border,
+  },
+  dialNumber: { color: C.text, fontWeight: '800', fontSize: 15 },
+  dialLabel: { color: C.textDim, fontSize: 10, fontWeight: '600' },
+
+  // Dev
+  devCard: {
+    backgroundColor: C.surface, borderRadius: 12, padding: 14,
+    borderWidth: 1, borderColor: 'rgba(229,57,53,0.2)',
+  },
+  devTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  devTitle: { color: C.textSub, fontWeight: '700', fontSize: 12 },
   devButtons: { flexDirection: 'row', gap: 8 },
-  devButton: { flex: 1, backgroundColor: '#78350F', borderRadius: 8, padding: 8, alignItems: 'center' },
-  devButtonText: { color: '#FDE68A', fontSize: 12, fontWeight: '600' },
+  devButton: {
+    flex: 1, backgroundColor: C.redDim, borderRadius: 8,
+    padding: 8, alignItems: 'center',
+    borderWidth: 1, borderColor: 'rgba(229,57,53,0.3)',
+  },
+  devButtonText: { color: C.text, fontSize: 12, fontWeight: '600' },
 });

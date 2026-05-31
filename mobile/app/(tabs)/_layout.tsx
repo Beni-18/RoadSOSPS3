@@ -1,11 +1,19 @@
 import { Tabs } from 'expo-router';
 import { View, Text, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useCrashStore } from '../../src/store';
+import { C } from '../../src/theme';
 
-function TabIcon({ icon, label, focused }: { icon: string; label: string; focused: boolean }) {
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+
+function TabIcon({ icon, label, focused }: { icon: IoniconsName; label: string; focused: boolean }) {
   return (
     <View style={styles.tabIcon}>
-      <Text style={[styles.icon, focused && styles.iconFocused]}>{icon}</Text>
+      <Ionicons
+        name={icon}
+        size={22}
+        color={focused ? C.red : C.textDim}
+      />
       <Text style={[styles.label, focused && styles.labelFocused]}>{label}</Text>
     </View>
   );
@@ -18,17 +26,17 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         tabBarStyle: {
-          backgroundColor: '#0F172A',
-          borderTopColor: '#1E293B',
+          backgroundColor: C.surface,
+          borderTopColor: C.border,
           borderTopWidth: 1,
           height: 70,
           paddingBottom: 8,
           paddingTop: 8,
         },
         tabBarShowLabel: false,
-        headerStyle: { backgroundColor: '#0F172A' },
-        headerTintColor: '#F1F5F9',
-        headerTitleStyle: { fontWeight: '800', fontSize: 18 },
+        headerStyle: { backgroundColor: C.bg },
+        headerTintColor: C.text,
+        headerTitleStyle: { fontWeight: '800', fontSize: 18, color: C.text },
       }}
     >
       <Tabs.Screen
@@ -44,7 +52,7 @@ export default function TabLayout() {
             </View>
           ),
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="🛡️" label="Home" focused={focused} />
+            <TabIcon icon="shield-checkmark" label="Home" focused={focused} />
           ),
         }}
       />
@@ -53,7 +61,7 @@ export default function TabLayout() {
         options={{
           title: 'Nearby Services',
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="🗺️" label="Map" focused={focused} />
+            <TabIcon icon="map" label="Map" focused={focused} />
           ),
         }}
       />
@@ -62,7 +70,7 @@ export default function TabLayout() {
         options={{
           title: 'Incident History',
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="📋" label="History" focused={focused} />
+            <TabIcon icon="document-text" label="History" focused={focused} />
           ),
         }}
       />
@@ -71,7 +79,7 @@ export default function TabLayout() {
         options={{
           title: 'Emergency Profile',
           tabBarIcon: ({ focused }) => (
-            <TabIcon icon="👤" label="Profile" focused={focused} />
+            <TabIcon icon="person" label="Profile" focused={focused} />
           ),
         }}
       />
@@ -81,16 +89,15 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   tabIcon: { alignItems: 'center', gap: 2 },
-  icon: { fontSize: 22, opacity: 0.5 },
-  iconFocused: { opacity: 1 },
-  label: { color: '#475569', fontSize: 10, fontWeight: '600' },
-  labelFocused: { color: '#60A5FA' },
+  label: { color: C.textDim, fontSize: 10, fontWeight: '600' },
+  labelFocused: { color: C.red },
   monitoringBadge: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    backgroundColor: '#1E293B', borderRadius: 8, paddingHorizontal: 8,
+    flexDirection: 'row', alignItems: 'center', gap: 5,
+    borderWidth: 1, borderColor: C.border,
+    borderRadius: 8, paddingHorizontal: 8,
     paddingVertical: 4, marginRight: 12,
   },
-  monitoringDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#374151' },
-  monitoringDotActive: { backgroundColor: '#22C55E' },
-  monitoringText: { color: '#94A3B8', fontSize: 11, fontWeight: '600' },
+  monitoringDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.textDim },
+  monitoringDotActive: { backgroundColor: C.green },
+  monitoringText: { color: C.textSub, fontSize: 11, fontWeight: '600' },
 });

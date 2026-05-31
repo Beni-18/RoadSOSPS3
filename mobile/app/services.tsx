@@ -2,19 +2,25 @@ import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, ScrollView, Linking, ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useServicesStore } from '../src/store';
 import { api } from '../src/services/api';
 import * as Location from 'expo-location';
+import { C } from '../src/theme';
 
-const SERVICE_ICONS: Record<string, string> = {
-  hospital: '🏥', police: '🚔', ambulance: '🚑', fire: '🚒',
-  towing: '🚛', puncture: '🔧', fuel: '⛽', other: '📍',
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+
+const SERVICE_ICONS: Record<string, IoniconsName> = {
+  hospital: 'medkit', police: 'shield', ambulance: 'medkit',
+  fire: 'flame', towing: 'car', puncture: 'construct', fuel: 'flash', other: 'location',
 };
 
-const SERVICE_COLORS: Record<string, string> = {
-  hospital: '#DC2626', police: '#1D4ED8', ambulance: '#DC2626',
-  fire: '#EA580C', towing: '#7C3AED', puncture: '#0891B2', fuel: '#16A34A',
-};
+const EMERGENCY_NUMBERS = [
+  { label: 'Ambulance', number: '108', icon: 'medkit' as IoniconsName },
+  { label: 'Police', number: '100', icon: 'shield' as IoniconsName },
+  { label: 'Fire Brigade', number: '101', icon: 'flame' as IoniconsName },
+  { label: 'Unified Emergency', number: '112', icon: 'alert-circle' as IoniconsName },
+];
 
 export default function ServicesScreen() {
   const { cachedServices, setCachedServices } = useServicesStore();
@@ -29,13 +35,8 @@ export default function ServicesScreen() {
     setApiError(null);
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') {
-        setLocationError(true);
-        return;
-      }
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      if (status !== 'granted') { setLocationError(true); return; }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       try {
         const r = await api.services.nearby(pos.coords.latitude, pos.coords.longitude);
         setCachedServices(r.services ?? []);
@@ -55,9 +56,7 @@ export default function ServicesScreen() {
   }, []);
 
   const serviceTypes = [...new Set(cachedServices.map(s => s.type))];
-  const filtered = filterType
-    ? cachedServices.filter(s => s.type === filterType)
-    : cachedServices;
+  const filtered = filterType ? cachedServices.filter(s => s.type === filterType) : cachedServices;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -78,8 +77,13 @@ export default function ServicesScreen() {
               style={[styles.chip, filterType === type && styles.chipActive]}
               onPress={() => setFilterType(type)}
             >
+              <Ionicons
+                name={SERVICE_ICONS[type] || 'location'}
+                size={12}
+                color={filterType === type ? '#FFFFFF' : C.textSub}
+              />
               <Text style={[styles.chipText, filterType === type && styles.chipTextActive]}>
-                {SERVICE_ICONS[type] || '📍'} {type}
+                {type}
               </Text>
             </Pressable>
           ))}
@@ -88,40 +92,42 @@ export default function ServicesScreen() {
 
       {loading && (
         <View style={styles.center}>
-          <ActivityIndicator color="#DC2626" size="large" />
+          <ActivityIndicator color={C.red} size="large" />
           <Text style={styles.loadingText}>Finding nearby emergency services...</Text>
         </View>
       )}
 
       {!loading && locationError && (
         <View style={styles.center}>
-          <Text style={styles.errorIcon}>📍</Text>
+          <Ionicons name="location-outline" size={48} color={C.textDim} />
           <Text style={styles.errorText}>Location permission required</Text>
           <Text style={styles.errorSub}>Enable location in phone Settings, then retry</Text>
           <Pressable style={styles.retryBtn} onPress={fetchServices}>
-            <Text style={styles.retryText}>↺ Retry</Text>
+            <Ionicons name="refresh" size={16} color="#FFFFFF" />
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
       )}
 
       {!loading && !locationError && apiError && (
         <View style={styles.center}>
-          <Text style={styles.errorIcon}>📡</Text>
+          <Ionicons name="cloud-offline-outline" size={48} color={C.textDim} />
           <Text style={styles.errorText}>Could not load services</Text>
           <Text style={styles.errorSub}>{apiError}</Text>
           <Pressable style={styles.retryBtn} onPress={fetchServices}>
-            <Text style={styles.retryText}>↺ Retry</Text>
+            <Ionicons name="refresh" size={16} color="#FFFFFF" />
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
       )}
 
       {!loading && !locationError && !apiError && filtered.length === 0 && cachedServices.length === 0 && (
         <View style={styles.center}>
-          <Text style={styles.errorIcon}>🔍</Text>
+          <Ionicons name="search-outline" size={48} color={C.textDim} />
           <Text style={styles.errorText}>No services found nearby</Text>
-          <Text style={styles.errorSub}>Try tapping Retry to search again</Text>
           <Pressable style={styles.retryBtn} onPress={fetchServices}>
-            <Text style={styles.retryText}>↺ Retry</Text>
+            <Ionicons name="refresh" size={16} color="#FFFFFF" />
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         </View>
       )}
@@ -132,12 +138,16 @@ export default function ServicesScreen() {
           style={styles.serviceCard}
           onPress={() => service.phone && Linking.openURL(`tel:${service.phone}`)}
         >
-          <View style={[styles.serviceIconBadge, { backgroundColor: SERVICE_COLORS[service.type] || '#334155' }]}>
-            <Text style={styles.serviceIcon}>{SERVICE_ICONS[service.type] || '📍'}</Text>
+          <View style={styles.serviceIconBadge}>
+            <Ionicons
+              name={SERVICE_ICONS[service.type] || 'location'}
+              size={22}
+              color={C.red}
+            />
           </View>
           <View style={styles.serviceInfo}>
             <Text style={styles.serviceName}>{service.name}</Text>
-            <Text style={styles.serviceType}>{service.type?.toUpperCase()}</Text>
+            <Text style={styles.serviceTypeLabel}>{service.type?.toUpperCase()}</Text>
             {service.address && <Text style={styles.serviceAddress}>{service.address}</Text>}
           </View>
           <View style={styles.serviceRight}>
@@ -147,9 +157,12 @@ export default function ServicesScreen() {
             {service.distance_km && (
               <Text style={styles.serviceDist}>{service.distance_km.toFixed(1)} km</Text>
             )}
-            {service.phone ? (
-              <Text style={styles.callChip}>📞 Call</Text>
-            ) : null}
+            {service.phone && (
+              <View style={styles.callChip}>
+                <Ionicons name="call" size={12} color={C.red} />
+                <Text style={styles.callChipText}>Call</Text>
+              </View>
+            )}
           </View>
         </Pressable>
       ))}
@@ -157,18 +170,13 @@ export default function ServicesScreen() {
       {/* Emergency numbers — always shown */}
       <View style={styles.emergencySection}>
         <Text style={styles.sectionTitle}>EMERGENCY NUMBERS</Text>
-        {[
-          { label: 'Ambulance', number: '108', icon: '🚑' },
-          { label: 'Police', number: '100', icon: '🚔' },
-          { label: 'Fire Brigade', number: '101', icon: '🚒' },
-          { label: 'Unified Emergency', number: '112', icon: '🆘' },
-        ].map(e => (
+        {EMERGENCY_NUMBERS.map(e => (
           <Pressable
             key={e.number}
             style={styles.emergencyRow}
             onPress={() => Linking.openURL(`tel:${e.number}`)}
           >
-            <Text style={styles.emergencyIcon}>{e.icon}</Text>
+            <Ionicons name={e.icon} size={22} color={C.red} style={styles.emergencyIcon} />
             <Text style={styles.emergencyLabel}>{e.label}</Text>
             <Text style={styles.emergencyNumber}>{e.number}</Text>
           </Pressable>
@@ -179,57 +187,63 @@ export default function ServicesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
+  container: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, gap: 10, paddingBottom: 80 },
-  title: { color: '#F1F5F9', fontSize: 22, fontWeight: '800' },
+  title: { color: C.text, fontSize: 22, fontWeight: '800' },
+
   filterRow: { flexDirection: 'row', marginBottom: 4 },
   chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4,
     paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, marginRight: 8,
-    backgroundColor: '#1E293B', borderWidth: 1, borderColor: '#334155',
+    backgroundColor: C.surface, borderWidth: 1, borderColor: C.border,
   },
-  chipActive: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
-  chipText: { color: '#94A3B8', fontSize: 13, fontWeight: '600' },
+  chipActive: { backgroundColor: C.red, borderColor: C.red },
+  chipText: { color: C.textSub, fontSize: 13, fontWeight: '600' },
   chipTextActive: { color: '#FFFFFF' },
+
   center: { alignItems: 'center', padding: 40, gap: 8 },
-  loadingText: { color: '#94A3B8', fontSize: 14, marginTop: 8 },
-  errorIcon: { fontSize: 48 },
-  errorText: { color: '#F1F5F9', fontSize: 16, fontWeight: '600' },
-  errorSub: { color: '#475569', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+  loadingText: { color: C.textSub, fontSize: 14, marginTop: 8 },
+  errorText: { color: C.text, fontSize: 16, fontWeight: '600' },
+  errorSub: { color: C.textDim, fontSize: 13, textAlign: 'center', lineHeight: 20 },
   retryBtn: {
-    marginTop: 8, backgroundColor: '#1D4ED8', borderRadius: 12,
+    marginTop: 8, backgroundColor: C.red, borderRadius: 12,
     paddingHorizontal: 24, paddingVertical: 12,
+    flexDirection: 'row', alignItems: 'center', gap: 6,
   },
   retryText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+
   serviceCard: {
-    backgroundColor: '#1E293B', borderRadius: 16, padding: 14,
+    backgroundColor: C.surface, borderRadius: 16, padding: 14,
     flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderWidth: 1, borderColor: C.border,
   },
   serviceIconBadge: {
     width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: C.surface2,
   },
-  serviceIcon: { fontSize: 22 },
   serviceInfo: { flex: 1 },
-  serviceName: { color: '#F1F5F9', fontWeight: '600', fontSize: 15 },
-  serviceType: { color: '#475569', fontSize: 10, letterSpacing: 1, marginTop: 2 },
-  serviceAddress: { color: '#64748B', fontSize: 12, marginTop: 2 },
+  serviceName: { color: C.text, fontWeight: '600', fontSize: 15 },
+  serviceTypeLabel: { color: C.textDim, fontSize: 10, letterSpacing: 1, marginTop: 2 },
+  serviceAddress: { color: C.textDim, fontSize: 12, marginTop: 2 },
   serviceRight: { alignItems: 'flex-end', gap: 4 },
-  serviceETA: { color: '#4ADE80', fontWeight: '700', fontSize: 14 },
-  serviceDist: { color: '#94A3B8', fontSize: 12 },
+  serviceETA: { color: C.green, fontWeight: '700', fontSize: 14 },
+  serviceDist: { color: C.textSub, fontSize: 12 },
   callChip: {
-    backgroundColor: '#164E63', borderRadius: 8, paddingHorizontal: 8,
-    paddingVertical: 4, color: '#67E8F9', fontSize: 12, fontWeight: '600',
+    flexDirection: 'row', alignItems: 'center', gap: 4,
+    backgroundColor: C.redDim, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4,
   },
+  callChipText: { color: C.red, fontSize: 12, fontWeight: '600' },
+
   emergencySection: {
-    backgroundColor: '#1E293B', borderRadius: 16, padding: 16, gap: 4, marginTop: 8,
+    backgroundColor: C.surface, borderRadius: 16, padding: 16, gap: 4, marginTop: 8,
+    borderWidth: 1, borderColor: C.border,
   },
-  sectionTitle: {
-    color: '#94A3B8', fontSize: 11, fontWeight: '700', letterSpacing: 1, marginBottom: 8,
-  },
+  sectionTitle: { color: C.textDim, fontSize: 11, fontWeight: '700', letterSpacing: 1, marginBottom: 8 },
   emergencyRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: '#0F172A',
+    borderBottomWidth: 1, borderBottomColor: C.border,
   },
-  emergencyIcon: { fontSize: 22, width: 30 },
-  emergencyLabel: { flex: 1, color: '#E2E8F0', fontWeight: '600', fontSize: 15 },
-  emergencyNumber: { color: '#60A5FA', fontWeight: '800', fontSize: 20 },
+  emergencyIcon: { width: 30 },
+  emergencyLabel: { flex: 1, color: C.text, fontWeight: '600', fontSize: 15 },
+  emergencyNumber: { color: C.red, fontWeight: '800', fontSize: 20 },
 });

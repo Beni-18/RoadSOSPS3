@@ -42,7 +42,7 @@ export default function VehicleQRScreen() {
     if (!bystanderUrl) return;
     try {
       await Share.share({
-        message: `🚗 Scan to access emergency info for this vehicle: ${bystanderUrl}`,
+        message: `Scan to access emergency info for this vehicle: ${bystanderUrl}`,
         url: bystanderUrl,
       });
     } catch {
@@ -67,7 +67,7 @@ export default function VehicleQRScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Vehicle header */}
       <Text style={styles.title}>
-        {vehicle.type === 'two_wheeler' ? '🏍️' : '🚗'} {vehicle.make || ''} {vehicle.model || ''}
+        {vehicle.make || ''} {vehicle.model || (vehicle.type === 'two_wheeler' ? 'Two Wheeler' : 'Car')}
       </Text>
       {vehicle.registration_no && (
         <Text style={styles.regNo}>{vehicle.registration_no}</Text>

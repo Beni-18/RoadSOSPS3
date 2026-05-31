@@ -3,14 +3,16 @@ import {
   View, Text, StyleSheet, ScrollView, TextInput,
   Pressable, Alert, Switch, KeyboardAvoidingView, Platform,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useProfileStore } from '../../src/store';
 import { api } from '../../src/services/api';
 import { useRouter } from 'expo-router';
+import { C } from '../../src/theme';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const {
-    user, medicalProfile, emergencyContacts, vehicles,
+    medicalProfile, emergencyContacts, vehicles,
     setMedicalProfile, setEmergencyContacts,
   } = useProfileStore();
 
@@ -35,14 +37,12 @@ export default function ProfileScreen() {
       conditions: conditions ? conditions.split(',').map(s => s.trim()).filter(Boolean) : [],
       medications: medications ? medications.split(',').map(s => s.trim()).filter(Boolean) : [],
     };
-
     setMedicalProfile(profile);
-
     try {
       await api.profile.updateMedical(profile);
-      Alert.alert('✅ Saved', 'Medical profile updated successfully');
+      Alert.alert('Saved', 'Medical profile updated successfully');
     } catch {
-      Alert.alert('⚠️ Saved Locally', 'Will sync when connected');
+      Alert.alert('Saved Locally', 'Will sync when connected');
     }
     setSaving(false);
   };
@@ -52,7 +52,6 @@ export default function ProfileScreen() {
       Alert.alert('Error', 'Name and phone are required');
       return;
     }
-
     setAddingContact(true);
     const contact = {
       id: `local-${Date.now()}`,
@@ -61,19 +60,15 @@ export default function ProfileScreen() {
       whatsapp_enabled: newContactWA,
       relationship: '',
     };
-
     try {
       const resp = await api.profile.addContact({
-        name: contact.name,
-        phone: contact.phone,
-        whatsapp_enabled: contact.whatsapp_enabled,
+        name: contact.name, phone: contact.phone, whatsapp_enabled: contact.whatsapp_enabled,
       });
       setEmergencyContacts([...emergencyContacts, { ...contact, id: resp.id || contact.id }]);
     } catch {
       setEmergencyContacts([...emergencyContacts, contact]);
-      Alert.alert('⚠️ Saved Locally', 'Contact saved. Will sync when connected.');
+      Alert.alert('Saved Locally', 'Contact saved. Will sync when connected.');
     }
-
     setNewContactName('');
     setNewContactPhone('');
     setNewContactWA(true);
@@ -96,11 +91,10 @@ export default function ProfileScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
       <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-        <Text style={styles.pageTitle}>🏥 Emergency Profile</Text>
 
         {/* Blood Group */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Blood Group</Text>
+          <Text style={styles.sectionTitle}>BLOOD GROUP</Text>
           <View style={styles.bloodGroupGrid}>
             {BLOOD_GROUPS.map(bg => (
               <Pressable
@@ -118,7 +112,7 @@ export default function ProfileScreen() {
 
         {/* Medical Info */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Medical Information</Text>
+          <Text style={styles.sectionTitle}>MEDICAL INFORMATION</Text>
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Allergies (comma-separated)</Text>
             <TextInput
@@ -126,7 +120,7 @@ export default function ProfileScreen() {
               value={allergies}
               onChangeText={setAllergies}
               placeholder="Penicillin, Aspirin..."
-              placeholderTextColor="#4B5563"
+              placeholderTextColor={C.textDim}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -136,7 +130,7 @@ export default function ProfileScreen() {
               value={conditions}
               onChangeText={setConditions}
               placeholder="Diabetes, Hypertension..."
-              placeholderTextColor="#4B5563"
+              placeholderTextColor={C.textDim}
             />
           </View>
           <View style={styles.inputGroup}>
@@ -146,11 +140,11 @@ export default function ProfileScreen() {
               value={medications}
               onChangeText={setMedications}
               placeholder="Metformin, Aspirin..."
-              placeholderTextColor="#4B5563"
+              placeholderTextColor={C.textDim}
             />
           </View>
           <Pressable
-            style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+            style={[styles.saveButton, saving && styles.disabledButton]}
             onPress={handleSaveMedical}
             disabled={saving}
           >
@@ -160,11 +154,11 @@ export default function ProfileScreen() {
 
         {/* Emergency Contacts */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Emergency Contacts</Text>
+          <Text style={styles.sectionTitle}>EMERGENCY CONTACTS</Text>
 
           {emergencyContacts.length === 0 && (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyStateIcon}>📵</Text>
+              <Ionicons name="person-remove-outline" size={40} color={C.textDim} />
               <Text style={styles.emptyStateText}>
                 Add at least one emergency contact. They'll be notified instantly during an SOS.
               </Text>
@@ -177,44 +171,48 @@ export default function ProfileScreen() {
                 <Text style={styles.contactName}>{contact.name}</Text>
                 <Text style={styles.contactPhone}>{contact.phone}</Text>
                 {contact.whatsapp_enabled && (
-                  <Text style={styles.contactWA}>💬 WhatsApp alerts enabled</Text>
+                  <View style={styles.waRow}>
+                    <Ionicons name="logo-whatsapp" size={12} color={C.green} />
+                    <Text style={styles.contactWA}>WhatsApp alerts enabled</Text>
+                  </View>
                 )}
               </View>
               <Pressable onPress={() => handleDeleteContact(contact.id)} style={styles.deleteButton}>
-                <Text style={styles.deleteButtonText}>✕</Text>
+                <Ionicons name="trash-outline" size={18} color={C.red} />
               </Pressable>
             </View>
           ))}
 
           {/* Add Contact Form */}
           <View style={styles.addContactForm}>
-            <Text style={styles.addContactTitle}>+ Add Contact</Text>
+            <Text style={styles.addContactTitle}>Add Contact</Text>
             <TextInput
               style={styles.input}
               value={newContactName}
               onChangeText={setNewContactName}
               placeholder="Name"
-              placeholderTextColor="#4B5563"
+              placeholderTextColor={C.textDim}
             />
             <TextInput
               style={styles.input}
               value={newContactPhone}
               onChangeText={setNewContactPhone}
               placeholder="+91 98765 43210"
-              placeholderTextColor="#4B5563"
+              placeholderTextColor={C.textDim}
               keyboardType="phone-pad"
             />
             <View style={styles.toggleRow}>
-              <Text style={styles.toggleLabel}>💬 WhatsApp notifications</Text>
+              <Ionicons name="logo-whatsapp" size={16} color={C.textSub} />
+              <Text style={styles.toggleLabel}>WhatsApp notifications</Text>
               <Switch
                 value={newContactWA}
                 onValueChange={setNewContactWA}
-                trackColor={{ false: '#374151', true: '#16A34A' }}
-                thumbColor={newContactWA ? '#FFFFFF' : '#9CA3AF'}
+                trackColor={{ false: C.surface2, true: C.red }}
+                thumbColor={C.white}
               />
             </View>
             <Pressable
-              style={[styles.addButton, addingContact && styles.addButtonDisabled]}
+              style={[styles.addButton, addingContact && styles.disabledButton]}
               onPress={handleAddContact}
               disabled={addingContact}
             >
@@ -227,78 +225,109 @@ export default function ProfileScreen() {
 
         {/* Vehicle Info */}
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Vehicle & QR Code</Text>
+          <Text style={styles.sectionTitle}>VEHICLE & QR CODE</Text>
           {vehicles.length > 0 ? (
             vehicles.map(v => (
               <View key={v.id} style={styles.vehicleCard}>
-                <Text style={styles.vehicleText}>
-                  {v.type === 'two_wheeler' ? '🏍️' : '🚗'} {v.make} {v.model}
-                </Text>
+                <View style={styles.vehicleRow}>
+                  <Ionicons
+                    name={v.type === 'two_wheeler' ? 'bicycle' : 'car'}
+                    size={20}
+                    color={C.textSub}
+                  />
+                  <Text style={styles.vehicleText}>{v.make} {v.model}</Text>
+                </View>
                 <Text style={styles.vehicleReg}>{v.registration_no}</Text>
                 <Pressable
                   style={styles.qrButton}
                   onPress={() => router.push({ pathname: '/profile/qr', params: { vehicle_id: v.id } })}
                 >
-                  <Text style={styles.qrButtonText}>View QR Code →</Text>
+                  <Ionicons name="qr-code" size={14} color={C.red} />
+                  <Text style={styles.qrButtonText}>View QR Code</Text>
+                  <Ionicons name="chevron-forward" size={14} color={C.red} />
                 </Pressable>
               </View>
             ))
           ) : (
             <Pressable style={styles.addVehicleButton} onPress={() => router.push('/profile/vehicle')}>
-              <Text style={styles.addVehicleText}>+ Add Vehicle</Text>
+              <Ionicons name="add-circle-outline" size={20} color={C.red} />
+              <Text style={styles.addVehicleText}>Add Vehicle</Text>
             </Pressable>
           )}
         </View>
+
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
-  content: { padding: 16, gap: 16, paddingBottom: 100 },
-  pageTitle: { color: '#F1F5F9', fontSize: 22, fontWeight: '800', marginBottom: 4 },
-  section: { backgroundColor: '#1E293B', borderRadius: 20, padding: 16, gap: 12 },
-  sectionTitle: { color: '#94A3B8', fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  container: { flex: 1, backgroundColor: C.bg },
+  content: { padding: 16, gap: 12, paddingBottom: 100 },
+
+  section: {
+    backgroundColor: C.surface, borderRadius: 20, padding: 16, gap: 12,
+    borderWidth: 1, borderColor: C.border,
+  },
+  sectionTitle: { color: C.textDim, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+
   bloodGroupGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   bgChip: {
     width: 60, height: 40, borderRadius: 10, borderWidth: 1.5,
-    borderColor: '#334155', alignItems: 'center', justifyContent: 'center',
+    borderColor: C.borderStrong, alignItems: 'center', justifyContent: 'center',
   },
-  bgChipSelected: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
-  bgChipText: { color: '#64748B', fontWeight: '700', fontSize: 15 },
+  bgChipSelected: { backgroundColor: C.red, borderColor: C.red },
+  bgChipText: { color: C.textSub, fontWeight: '700', fontSize: 15 },
   bgChipTextSelected: { color: '#FFFFFF' },
+
   inputGroup: { gap: 6 },
-  inputLabel: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
+  inputLabel: { color: C.textSub, fontSize: 12, fontWeight: '600' },
   input: {
-    backgroundColor: '#0F172A', borderRadius: 12, padding: 14,
-    color: '#F1F5F9', fontSize: 15, borderWidth: 1, borderColor: '#334155',
+    backgroundColor: C.bg, borderRadius: 12, padding: 14,
+    color: C.text, fontSize: 15, borderWidth: 1, borderColor: C.border,
   },
-  saveButton: { backgroundColor: '#1D4ED8', borderRadius: 14, padding: 16, alignItems: 'center' },
-  saveButtonDisabled: { backgroundColor: '#1E3A8A' },
+
+  saveButton: { backgroundColor: C.red, borderRadius: 14, padding: 16, alignItems: 'center' },
+  disabledButton: { opacity: 0.5 },
   saveButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 16 },
+
   emptyState: { alignItems: 'center', gap: 8, padding: 16 },
-  emptyStateIcon: { fontSize: 40 },
-  emptyStateText: { color: '#64748B', fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  contactCard: { backgroundColor: '#0F172A', borderRadius: 14, padding: 14, flexDirection: 'row', alignItems: 'center' },
-  contactInfo: { flex: 1 },
-  contactName: { color: '#F1F5F9', fontWeight: '700', fontSize: 16 },
-  contactPhone: { color: '#94A3B8', fontSize: 14, marginTop: 2 },
-  contactWA: { color: '#4ADE80', fontSize: 12, marginTop: 4 },
+  emptyStateText: { color: C.textDim, fontSize: 14, textAlign: 'center', lineHeight: 20 },
+
+  contactCard: {
+    backgroundColor: C.bg, borderRadius: 14, padding: 14,
+    flexDirection: 'row', alignItems: 'center',
+    borderWidth: 1, borderColor: C.border,
+  },
+  contactInfo: { flex: 1, gap: 2 },
+  contactName: { color: C.text, fontWeight: '700', fontSize: 16 },
+  contactPhone: { color: C.textSub, fontSize: 14 },
+  waRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  contactWA: { color: C.green, fontSize: 12 },
   deleteButton: { padding: 8 },
-  deleteButtonText: { color: '#F87171', fontSize: 18, fontWeight: '700' },
+
   addContactForm: { gap: 10 },
-  addContactTitle: { color: '#F1F5F9', fontWeight: '700', fontSize: 15 },
-  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  toggleLabel: { color: '#94A3B8', fontSize: 14 },
-  addButton: { backgroundColor: '#15803D', borderRadius: 14, padding: 14, alignItems: 'center' },
-  addButtonDisabled: { backgroundColor: '#14532D' },
+  addContactTitle: { color: C.text, fontWeight: '700', fontSize: 15 },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toggleLabel: { flex: 1, color: C.textSub, fontSize: 14 },
+
+  addButton: { backgroundColor: C.red, borderRadius: 14, padding: 14, alignItems: 'center' },
   addButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
-  vehicleCard: { backgroundColor: '#0F172A', borderRadius: 14, padding: 14, gap: 4 },
-  vehicleText: { color: '#F1F5F9', fontWeight: '600', fontSize: 15 },
-  vehicleReg: { color: '#94A3B8', fontSize: 13 },
-  qrButton: { marginTop: 8 },
-  qrButtonText: { color: '#60A5FA', fontWeight: '600', fontSize: 14 },
-  addVehicleButton: { backgroundColor: '#0F172A', borderRadius: 14, padding: 16, alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: '#334155' },
-  addVehicleText: { color: '#60A5FA', fontWeight: '700', fontSize: 15 },
+
+  vehicleCard: {
+    backgroundColor: C.bg, borderRadius: 14, padding: 14, gap: 6,
+    borderWidth: 1, borderColor: C.border,
+  },
+  vehicleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  vehicleText: { color: C.text, fontWeight: '600', fontSize: 15 },
+  vehicleReg: { color: C.textSub, fontSize: 13, marginLeft: 28 },
+  qrButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  qrButtonText: { color: C.red, fontWeight: '600', fontSize: 14 },
+
+  addVehicleButton: {
+    backgroundColor: C.bg, borderRadius: 14, padding: 16,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: C.borderStrong,
+  },
+  addVehicleText: { color: C.red, fontWeight: '700', fontSize: 15 },
 });

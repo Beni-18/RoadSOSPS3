@@ -1,13 +1,11 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, ScrollView, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useProfileStore } from '../../src/store';
 import { api } from '../../src/services/api';
+import { C } from '../../src/theme';
 
-/**
- * profile/contacts.tsx — Emergency Contacts management screen.
- * Stub screen — full implementation moved from profile tab for better UX.
- */
 export default function ContactsScreen() {
   const router = useRouter();
   const { emergencyContacts, setEmergencyContacts } = useProfileStore();
@@ -34,11 +32,9 @@ export default function ContactsScreen() {
 
       {emergencyContacts.length === 0 ? (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyIcon}>📵</Text>
+          <Ionicons name="person-remove-outline" size={48} color={C.textDim} />
           <Text style={styles.emptyText}>No emergency contacts yet</Text>
-          <Text style={styles.emptySub}>
-            Go to Profile tab to add emergency contacts.
-          </Text>
+          <Text style={styles.emptySub}>Go to Profile tab to add emergency contacts.</Text>
         </View>
       ) : (
         emergencyContacts.map(contact => (
@@ -50,45 +46,54 @@ export default function ContactsScreen() {
                 <Text style={styles.contactRel}>{contact.relationship}</Text>
               )}
               {contact.whatsapp_enabled && (
-                <Text style={styles.contactWA}>💬 WhatsApp alerts enabled</Text>
+                <View style={styles.waRow}>
+                  <Ionicons name="logo-whatsapp" size={12} color={C.green} />
+                  <Text style={styles.contactWA}>WhatsApp alerts enabled</Text>
+                </View>
               )}
             </View>
             <Pressable onPress={() => handleDelete(contact.id)} style={styles.deleteButton}>
-              <Text style={styles.deleteText}>✕</Text>
+              <Ionicons name="trash-outline" size={20} color={C.red} />
             </Pressable>
           </View>
         ))
       )}
 
       <Pressable style={styles.backButton} onPress={() => router.back()}>
-        <Text style={styles.backButtonText}>← Back to Profile</Text>
+        <Ionicons name="arrow-back" size={16} color={C.red} />
+        <Text style={styles.backButtonText}>Back to Profile</Text>
       </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
+  container: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, gap: 12, paddingBottom: 80 },
-  title: { color: '#F1F5F9', fontSize: 22, fontWeight: '800' },
-  subtitle: { color: '#64748B', fontSize: 13, lineHeight: 18 },
+  title: { color: C.text, fontSize: 22, fontWeight: '800' },
+  subtitle: { color: C.textSub, fontSize: 13, lineHeight: 18 },
+
   emptyState: { alignItems: 'center', padding: 40, gap: 8 },
-  emptyIcon: { fontSize: 48 },
-  emptyText: { color: '#94A3B8', fontSize: 16, fontWeight: '600' },
-  emptySub: { color: '#475569', fontSize: 13, textAlign: 'center' },
+  emptyText: { color: C.textSub, fontSize: 16, fontWeight: '600' },
+  emptySub: { color: C.textDim, fontSize: 13, textAlign: 'center' },
+
   contactCard: {
-    backgroundColor: '#1E293B', borderRadius: 16, padding: 16,
+    backgroundColor: C.surface, borderRadius: 16, padding: 16,
     flexDirection: 'row', alignItems: 'center',
+    borderWidth: 1, borderColor: C.border,
   },
-  contactInfo: { flex: 1 },
-  contactName: { color: '#F1F5F9', fontWeight: '700', fontSize: 16 },
-  contactPhone: { color: '#94A3B8', fontSize: 14, marginTop: 2 },
-  contactRel: { color: '#60A5FA', fontSize: 12, marginTop: 2 },
-  contactWA: { color: '#4ADE80', fontSize: 12, marginTop: 4 },
+  contactInfo: { flex: 1, gap: 2 },
+  contactName: { color: C.text, fontWeight: '700', fontSize: 16 },
+  contactPhone: { color: C.textSub, fontSize: 14 },
+  contactRel: { color: C.red, fontSize: 12 },
+  waRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  contactWA: { color: C.green, fontSize: 12 },
   deleteButton: { padding: 10 },
-  deleteText: { color: '#F87171', fontSize: 20, fontWeight: '700' },
+
   backButton: {
-    backgroundColor: '#1E293B', borderRadius: 14, padding: 14, alignItems: 'center', marginTop: 8,
+    backgroundColor: C.surface, borderRadius: 14, padding: 14,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    marginTop: 8, borderWidth: 1, borderColor: C.border,
   },
-  backButtonText: { color: '#60A5FA', fontWeight: '600', fontSize: 15 },
+  backButtonText: { color: C.red, fontWeight: '600', fontSize: 15 },
 });

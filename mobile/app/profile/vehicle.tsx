@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
-import {
-  View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert,
-} from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView, TextInput, Alert } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useProfileStore } from '../../src/store';
 import { api } from '../../src/services/api';
+import { C } from '../../src/theme';
 
-const VEHICLE_TYPES = [
-  { key: 'two_wheeler', label: '🏍️ Two Wheeler', desc: 'Motorcycle / Scooter' },
-  { key: 'car', label: '🚗 Car', desc: 'Sedan / SUV / Hatchback' },
-  { key: 'truck', label: '🚛 Truck', desc: 'Goods vehicle / Lorry' },
-  { key: 'bus', label: '🚌 Bus', desc: 'Passenger bus' },
-] as const;
+type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
-/**
- * profile/vehicle.tsx — Add a new vehicle screen.
- * Registers vehicle with the backend and stores QR code locally.
- */
+const VEHICLE_TYPES: { key: 'two_wheeler' | 'car' | 'truck' | 'bus'; label: string; desc: string; icon: IoniconsName }[] = [
+  { key: 'two_wheeler', label: 'Two Wheeler', desc: 'Motorcycle / Scooter', icon: 'bicycle' },
+  { key: 'car', label: 'Car', desc: 'Sedan / SUV / Hatchback', icon: 'car' },
+  { key: 'truck', label: 'Truck', desc: 'Goods vehicle / Lorry', icon: 'car-sport' },
+  { key: 'bus', label: 'Bus', desc: 'Passenger bus', icon: 'bus' },
+];
+
 export default function AddVehicleScreen() {
   const router = useRouter();
   const { vehicles, setVehicles } = useProfileStore();
@@ -38,30 +36,27 @@ export default function AddVehicleScreen() {
 
     try {
       const resp = await api.profile.addVehicle(vehicleData);
-      const newVehicle = {
+      setVehicles([...vehicles, {
         id: resp.id || `local-${Date.now()}`,
         type: vehicleType,
         make: make.trim() || undefined,
         model: model.trim() || undefined,
         registration_no: regNo.trim() || undefined,
         qr_code: resp.qr_code || `qr-${Date.now()}`,
-      };
-      setVehicles([...vehicles, newVehicle]);
-      Alert.alert('✅ Vehicle Added', 'Your vehicle has been registered.', [
+      }]);
+      Alert.alert('Vehicle Added', 'Your vehicle has been registered.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     } catch {
-      // Save locally if offline
-      const newVehicle = {
+      setVehicles([...vehicles, {
         id: `local-${Date.now()}`,
         type: vehicleType,
         make: make.trim() || undefined,
         model: model.trim() || undefined,
         registration_no: regNo.trim() || undefined,
         qr_code: `qr-local-${Date.now()}`,
-      };
-      setVehicles([...vehicles, newVehicle]);
-      Alert.alert('⚠️ Saved Locally', 'Will sync when connected.', [
+      }]);
+      Alert.alert('Saved Locally', 'Will sync when connected.', [
         { text: 'OK', onPress: () => router.back() },
       ]);
     }
@@ -84,9 +79,15 @@ export default function AddVehicleScreen() {
             style={[styles.typeRow, vehicleType === vt.key && styles.typeRowSelected]}
             onPress={() => setVehicleType(vt.key)}
           >
-            <Text style={styles.typeIcon}>{vt.label.split(' ')[0]}</Text>
+            <Ionicons
+              name={vt.icon}
+              size={24}
+              color={vehicleType === vt.key ? C.red : C.textSub}
+            />
             <View style={styles.typeInfo}>
-              <Text style={styles.typeLabel}>{vt.label.split(' ').slice(1).join(' ')}</Text>
+              <Text style={[styles.typeLabel, vehicleType === vt.key && { color: C.text }]}>
+                {vt.label}
+              </Text>
               <Text style={styles.typeDesc}>{vt.desc}</Text>
             </View>
             <View style={[styles.radio, vehicleType === vt.key && styles.radioSelected]} />
@@ -97,7 +98,6 @@ export default function AddVehicleScreen() {
       {/* Details */}
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>VEHICLE DETAILS</Text>
-
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Make (optional)</Text>
           <TextInput
@@ -105,10 +105,9 @@ export default function AddVehicleScreen() {
             value={make}
             onChangeText={setMake}
             placeholder="Honda, Maruti, Tata..."
-            placeholderTextColor="#4B5563"
+            placeholderTextColor={C.textDim}
           />
         </View>
-
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Model (optional)</Text>
           <TextInput
@@ -116,10 +115,9 @@ export default function AddVehicleScreen() {
             value={model}
             onChangeText={setModel}
             placeholder="Activa, Swift, Nexon..."
-            placeholderTextColor="#4B5563"
+            placeholderTextColor={C.textDim}
           />
         </View>
-
         <View style={styles.inputGroup}>
           <Text style={styles.inputLabel}>Registration Number (optional)</Text>
           <TextInput
@@ -127,17 +125,18 @@ export default function AddVehicleScreen() {
             value={regNo}
             onChangeText={text => setRegNo(text.toUpperCase())}
             placeholder="TN 56 AB 1234"
-            placeholderTextColor="#4B5563"
+            placeholderTextColor={C.textDim}
             autoCapitalize="characters"
           />
         </View>
       </View>
 
       <Pressable
-        style={[styles.saveButton, saving && styles.saveButtonDisabled]}
+        style={[styles.saveButton, saving && styles.disabledButton]}
         onPress={handleSave}
         disabled={saving}
       >
+        <Ionicons name="qr-code" size={18} color="#FFFFFF" />
         <Text style={styles.saveButtonText}>
           {saving ? 'Registering...' : 'Register Vehicle & Generate QR'}
         </Text>
@@ -151,35 +150,43 @@ export default function AddVehicleScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0F172A' },
+  container: { flex: 1, backgroundColor: C.bg },
   content: { padding: 16, gap: 12, paddingBottom: 80 },
-  title: { color: '#F1F5F9', fontSize: 22, fontWeight: '800' },
-  subtitle: { color: '#64748B', fontSize: 13, lineHeight: 18 },
-  section: { backgroundColor: '#1E293B', borderRadius: 16, padding: 16, gap: 10 },
-  sectionLabel: { color: '#94A3B8', fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+  title: { color: C.text, fontSize: 22, fontWeight: '800' },
+  subtitle: { color: C.textSub, fontSize: 13, lineHeight: 18 },
+
+  section: {
+    backgroundColor: C.surface, borderRadius: 16, padding: 16, gap: 10,
+    borderWidth: 1, borderColor: C.border,
+  },
+  sectionLabel: { color: C.textDim, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
+
   typeRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12,
-    borderRadius: 12, borderWidth: 1.5, borderColor: '#334155',
+    borderRadius: 12, borderWidth: 1.5, borderColor: C.border,
   },
-  typeRowSelected: { borderColor: '#DC2626', backgroundColor: '#1C0A0A' },
-  typeIcon: { fontSize: 24 },
+  typeRowSelected: { borderColor: C.red, backgroundColor: C.redDim },
   typeInfo: { flex: 1 },
-  typeLabel: { color: '#F1F5F9', fontWeight: '600', fontSize: 15 },
-  typeDesc: { color: '#64748B', fontSize: 12 },
-  radio: {
-    width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: '#334155',
-  },
-  radioSelected: { borderColor: '#DC2626', backgroundColor: '#DC2626' },
+  typeLabel: { color: C.textSub, fontWeight: '600', fontSize: 15 },
+  typeDesc: { color: C.textDim, fontSize: 12, marginTop: 2 },
+  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: C.borderStrong },
+  radioSelected: { borderColor: C.red, backgroundColor: C.red },
+
   inputGroup: { gap: 6 },
-  inputLabel: { color: '#94A3B8', fontSize: 12, fontWeight: '600' },
+  inputLabel: { color: C.textSub, fontSize: 12, fontWeight: '600' },
   input: {
-    backgroundColor: '#0F172A', borderRadius: 12, padding: 14,
-    color: '#F1F5F9', fontSize: 15, borderWidth: 1, borderColor: '#334155',
+    backgroundColor: C.bg, borderRadius: 12, padding: 14,
+    color: C.text, fontSize: 15, borderWidth: 1, borderColor: C.border,
   },
   inputMono: { fontFamily: 'monospace', letterSpacing: 2 },
-  saveButton: { backgroundColor: '#DC2626', borderRadius: 14, padding: 18, alignItems: 'center' },
-  saveButtonDisabled: { backgroundColor: '#991B1B' },
+
+  saveButton: {
+    backgroundColor: C.red, borderRadius: 14, padding: 18,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+  },
+  disabledButton: { opacity: 0.5 },
   saveButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
+
   cancelButton: { borderRadius: 14, padding: 14, alignItems: 'center' },
-  cancelText: { color: '#64748B', fontSize: 15 },
+  cancelText: { color: C.textDim, fontSize: 15 },
 });
